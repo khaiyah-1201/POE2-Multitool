@@ -130,6 +130,17 @@ public class CraftTests
     }
 
     [Fact]
+    public void StepsShowWhatTheyCost()
+    {
+        PricedItem Of(string name, double price) => new(name, name, "", false, price, 100);
+        var items = new[] { Of("Exalted Orb", 1), Of("Chaos Orb", 10), Of("Divine Orb", 250), Of("Preserved Rib", 20), Of("Omen of Light", 500) };
+        var costs = new CraftCosts(items, new Coins(250, 10));
+        Assert.Equal(("2 Chaos", "2 Divine", "1 Exalted"), (costs.Of("Preserved Rib"), costs.Of("Omen of Light: it only removes the desecrated mod."), costs.Of("Exalted Orb: adds a mod.")));
+        Assert.Equal("2.1 Divine", costs.Total("Preserved Rib", "Omen of Light: x"));
+        Assert.Equal(("No price", ""), (costs.Of("Swift Alloy"), costs.Total("Swift Alloy", "Omen of Light: x")));
+    }
+
+    [Fact]
     public void BonesFollowTheGear()
     {
         Assert.Equal("Preserved Jawbone", CraftWay.Bone("Bows", 80));

@@ -352,6 +352,7 @@ sealed class MainForm : Form
         try
         {
             last = await new Updater(client).Run(settings, new Progress<string>(t => { if (busy) status.Text = t; }));
+            popup.SetCosts(new(last.Items, last.Coins));
             Log.Add(Log.Describe(last));
             checkedAt = DateTime.Now;
             WholeDefer();

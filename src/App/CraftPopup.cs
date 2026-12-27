@@ -11,6 +11,7 @@ sealed class CraftPopup : Form
     readonly System.Windows.Forms.Timer watch = new() { Interval = 200 };
     readonly TableLayoutPanel body = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, Padding = new Padding(Theme.Px(14), Theme.Px(10), Theme.Px(14), Theme.Px(12)) };
     CraftBook? book;
+    CraftCosts? costs;
     bool listening;
 
     public CraftPopup()
@@ -47,6 +48,7 @@ sealed class CraftPopup : Form
 
     public bool Ready => book is not null;
     public void SetBook(CraftBook b) => book = b;
+    public void SetCosts(CraftCosts c) => costs = c;
 
     public void Listen(bool on)
     {
@@ -107,10 +109,15 @@ sealed class CraftPopup : Form
         if (advice.Next != "")
         {
             Line("", font: Theme.Small);
-            Line("Next: " + advice.Use, font: Theme.Heading);
+            string Cost(string step) => costs?.Of(step) ?? "";
+            Line("Next: " + advice.Use, Cost(advice.Use), font: Theme.Heading);
             Line(advice.Next, ink: Theme.Dim, font: Theme.Small);
-            if (advice.Omen != "") Line("With " + advice.Omen, ink: Theme.Accent, font: Theme.Small);
-            if (advice.Or != "") Line("Or " + advice.Or, ink: Theme.Dim, font: Theme.Small);
+            if (advice.Omen != "")
+            {
+                Line("With " + advice.Omen, Cost(advice.Omen), Theme.Accent, Theme.Small);
+                if (costs?.Total(advice.Use, advice.Omen) is { Length: > 0 } total) Line("Both together", total, Theme.Dim, Theme.Small);
+            }
+            if (advice.Or != "") Line("Or " + advice.Or, Cost(advice.Or), Theme.Dim, Theme.Small, Theme.Dim);
         }
         body.ResumeLayout(true);
         Fit();

@@ -82,7 +82,7 @@ in `settings.json`. It needs a filter made by NeverSink or FilterBlade.
 
 ## Crafting
 
-Turn on **Check items I copy**, point at an item in the game and press Ctrl+C. A popup says craft, maybe or skip, why, and what to use next: an orb, essence, alloy or bone (desecration), and the omen that makes that step safer or more likely to fit. It judges how well the mods work together for that kind of gear, such as three added damages on gloves or movement speed with life and resistances on boots, and also goes by open slots, item level and how your filter ranks the base. Which mods belong together is our own list in `GearPlans.cs`. It can't know the odds of each mod, what the result would sell for, or what your build needs. It reads the clipboard once per copy and sends nothing anywhere.
+Turn on **Check items I copy**, point at an item in the game and press Ctrl+C. A popup says craft, maybe or skip, why, and what to use next: an orb, essence, alloy or bone (desecration), and the omen that makes that step safer or more likely to fit. It judges how well the mods work together for that kind of gear, such as three added damages on gloves or movement speed with life and resistances on boots, and also goes by open slots, item level and how your filter ranks the base. Each suggestion shows its poe.ninja price. Which mods belong together is our own list in `GearPlans.cs`. It can't know the odds of each mod, what the result would sell for, or what your build needs. It reads the clipboard once per copy and sends nothing anywhere.
 
 ## Ritual overlay
 
