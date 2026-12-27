@@ -1,45 +1,117 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 
 namespace Poe2Multitool;
 
-/// <summary>
-/// Reads the prices this project publishes on GitHub. poe.ninja asks programs not to call it from every user's PC, so
-/// src/Collector does that once an hour for everyone. Nothing in the app may ask poe.ninja itself.
-/// </summary>
+/// <summary>Reads prices from the economy endpoints poe.ninja offers to other programs (https://poe.ninja/docs/api).</summary>
 public sealed class PriceClient
 {
+    const string Api = "https://poe.ninja/poe2/api/economy/";
     const string RePoE = "https://repoe-fork.github.io/poe2/";
     const string NeverSink = "https://raw.githubusercontent.com/NeverSinkDev/NeverSink-Filter-for-PoE2/main/NeverSink%27s%20filter%202%20-%202-SEMI-STRICT.filter";
+    readonly TimeSpan pause;
     readonly Web web;
 
-    public PriceClient(HttpMessageHandler? handler = null) => web = new(handler);
-
-    /// <summary>The first league is the current challenge league.</summary>
-    public async Task<List<League>> Leagues(CancellationToken ct = default) =>
-        (await Index(ct)).Leagues.Select((l, n) => new League(l.Name, n == 0)).ToList();
-
-    async Task<PriceIndex> Index(CancellationToken ct) => PriceFeed.Read<PriceIndex>(await Feed(PriceFeed.IndexFile, ct));
-
-    /// <summary>All prices in Exalted Orbs. Pictures are for the items the Ritual window can show.</summary>
-    public async Task<(List<PricedItem> Items, DateTime Collected)> Prices(string league, IReadOnlyDictionary<string, string> pictures, CancellationToken ct = default)
+    public PriceClient(HttpMessageHandler? handler = null)
     {
-        if ((await Index(ct)).Leagues.FirstOrDefault(l => l.Name == league)?.File is not { } file) throw new InvalidOperationException($"No prices yet for {league}.");
-        // The name goes into an address, so take nothing but a plain file name.
-        if (file != PriceFeed.FileName(league)) throw new InvalidOperationException("The price list is damaged. Will try again at the next update.");
-        var prices = PriceFeed.Read<LeaguePrices>(await Feed(file, ct));
-        var drawn = prices.GamePictures.ToHashSet();
-        return (prices.Items.Select(i => !i.IsUnique && drawn.Contains(i.Name) ? i with { IconUrl = pictures.GetValueOrDefault(i.Name) } : i).ToList(), prices.Collected);
+        // Spread the requests out, except against a stand-in for the web.
+        pause = handler is null ? TimeSpan.FromMilliseconds(250) : TimeSpan.Zero;
+        web = new(handler);
     }
 
-    // GitHub keeps each file for five minutes too, so asking sooner would only give the same answer.
-    static readonly TimeSpan Fresh = TimeSpan.FromMinutes(5);
-    readonly Dictionary<string, (string Text, DateTime At)> seen = new();
-
-    async Task<string> Feed(string file, CancellationToken ct)
+    /// <summary>The first league is the current challenge league.</summary>
+    public async Task<List<League>> Leagues(CancellationToken ct = default)
     {
-        if (seen.TryGetValue(file, out var last) && DateTime.UtcNow - last.At < Fresh) return last.Text;
-        var text = await web.GetText(PriceFeed.Address + file, ct);
-        seen[file] = (text, DateTime.UtcNow);
+        using var d = JsonDocument.Parse(await Economy("leagues", ct) ?? "[]");
+        return d.RootElement.EnumerateArray().Select((l, n) => new League(l.GetProperty("id").GetString()!, n == 0)).ToList();
+    }
+
+    const string Exchange = "exchange/current/overview", Stash = "stash/current/item/overview";
+
+    // What to ask poe.ninja for, and the category it becomes here.
+    static readonly (string Path, string Type, string Category)[] Sections =
+    {
+        (Exchange, "Currency", "currency"), (Exchange, "Fragments", "fragments"), (Exchange, "UncutGems", "uncutgems"),
+        (Exchange, "LineageSupportGems", "lineagesupportgems"), (Exchange, "Essences", "essences"), (Exchange, "Runes", "runes"),
+        (Exchange, "SoulCores", "ultimatum"), (Exchange, "Idols", "idol"), (Exchange, "Ritual", "ritual"), (Exchange, "Abyss", "abyss"),
+        (Exchange, "Breach", "breach"), (Exchange, "Delirium", "delirium"), (Exchange, "Expedition", "expedition"),
+        (Exchange, "Verisium", "verisium"), (Exchange, "Forgemarks", "forgemarks"),
+        (Stash, "UniqueWeapons", "weapon"), (Stash, "UniqueArmours", "armour"), (Stash, "UniqueAccessories", "accessory"),
+        (Stash, "UniqueJewels", "jewel"), (Stash, "UniqueFlasks", "flask"), (Stash, "UniqueCharms", "flask"),
+        (Stash, "UniqueSanctumRelics", "sanctum"), (Stash, "UniqueTablets", "map"), (Stash, "PrecursorTablets", "map")
+    };
+
+    /// <summary>All prices in Exalted Orbs. Pictures are for the items the Ritual window can show.</summary>
+    public async Task<List<PricedItem>> Prices(string league, IReadOnlyDictionary<string, string> pictures, IProgress<string>? progress = null, CancellationToken ct = default)
+    {
+        var items = new List<PricedItem>();
+        // Each section has its own slightly different rates, so all of them go through Divine Orbs and
+        // back to Exalted Orbs at the currency section's rate, which comes first.
+        double exaltedPerDivine = 0;
+        foreach (var (path, type, category) in Sections)
+        {
+            progress?.Report($"Scanning {type}...");
+            // Older leagues lack the newer sections.
+            if (await Economy($"{path}?league={Uri.EscapeDataString(league)}&type={type}", ct) is not { } text) continue;
+            using var d = JsonDocument.Parse(text);
+            var root = d.RootElement;
+            if (root.GetProperty("lines").GetArrayLength() == 0) continue;
+            var core = root.GetProperty("core");
+            double Rate(string orb) => core.GetProperty("primary").GetString() == orb ? 1 : Number(core.GetProperty("rates"), orb);
+            if (Rate("divine") <= 0) continue;
+            if (type == "Currency") exaltedPerDivine = Rate("exalted") / Rate("divine");
+            if (exaltedPerDivine <= 0) throw new InvalidOperationException($"No Divine Orb price yet for {league}.");
+            var toExalted = Rate("divine") * exaltedPerDivine;
+
+            if (path == Exchange) items.AddRange(Traded(root, category, toExalted, pictures));
+            else if (type == "PrecursorTablets") items.AddRange(Tablets(root, category, toExalted));
+            else
+                items.AddRange(root.GetProperty("lines").EnumerateArray().Select(l => new PricedItem(
+                    Text(l, "name"), Text(l, "baseType"), category, true, Number(l, "primaryValue") * toExalted, (int)Number(l, "listingCount"), Text(l, "icon"))));
+        }
+        return items;
+    }
+
+    static IEnumerable<PricedItem> Traded(JsonElement root, string category, double toExalted, IReadOnlyDictionary<string, string> pictures)
+    {
+        var about = root.GetProperty("items").EnumerateArray().ToDictionary(i => Text(i, "id"), i => (Name: Text(i, "name"), Kind: Text(i, "category")));
+        foreach (var l in root.GetProperty("lines").EnumerateArray())
+        {
+            if (!about.TryGetValue(Text(l, "id"), out var item)) continue;
+            double value = Number(l, "primaryValue"), volume = Number(l, "volumePrimaryValue");
+            // These are traded in bulk rather than listed, so count how many changed hands.
+            var traded = value > 0 ? (int)Math.Min(int.MaxValue, Math.Round(volume / value)) : 0;
+            var picture = category is "ritual" or "idol" || item.Kind == "Ritual" || item.Name == "Head of the King" ? pictures.GetValueOrDefault(item.Name) : null;
+            // Rounded prices would leave an Exalted Orb a little above or below one Exalted Orb.
+            yield return new(item.Name, item.Name, category, false, item.Name == "Exalted Orb" ? 1 : value * toExalted, traded, picture);
+        }
+    }
+
+    // Priced per rarity, but a rule covers them all: use the cheapest that more than a few people sell.
+    static IEnumerable<PricedItem> Tablets(JsonElement root, string category, double toExalted) =>
+        root.GetProperty("lines").EnumerateArray().Where(l => Number(l, "primaryValue") > 0).GroupBy(l => Text(l, "baseType"))
+            .Select(g => g.OrderBy(l => Number(l, "listingCount") < 5).ThenBy(l => Number(l, "primaryValue")).First())
+            .Select(l => new PricedItem(Text(l, "baseType"), Text(l, "baseType"), category, false, Number(l, "primaryValue") * toExalted, (int)Number(l, "listingCount")));
+
+    static string Text(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+
+    // poe.ninja asks for conditional requests and no polling faster than its cache. Its prices change about once an hour.
+    static readonly TimeSpan Fresh = TimeSpan.FromMinutes(5);
+    readonly Dictionary<string, (EntityTagHeaderValue? Tag, string Text, DateTime At)> seen = new();
+
+    /// <summary>One answer from poe.ninja's economy API, or null when the league does not have it.</summary>
+    async Task<string?> Economy(string path, CancellationToken ct)
+    {
+        var url = Api + path;
+        var had = seen.TryGetValue(url, out var last);
+        if (had && DateTime.UtcNow - last.At < Fresh) return last.Text;
+        await Task.Delay(pause, ct);
+        using var r = await web.Send(url, had ? last.Tag : null, ct);
+        if (r.StatusCode == HttpStatusCode.NotFound) return null;
+        var text = r.StatusCode == HttpStatusCode.NotModified ? last.Text : await r.Content.ReadAsStringAsync(ct);
+        seen[url] = (r.Headers.ETag ?? last.Tag, text, DateTime.UtcNow);
         return text;
     }
 
@@ -75,5 +147,14 @@ public sealed class PriceClient
 
     public Task<byte[]> Icon(string url, CancellationToken ct = default) => web.GetBytes(url, ct);
 
-    static string Text(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+    static double Number(JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v)) return 0;
+        return v.ValueKind switch
+        {
+            JsonValueKind.Number => v.GetDouble(),
+            JsonValueKind.String => double.TryParse(v.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : 0,
+            _ => 0
+        };
+    }
 }

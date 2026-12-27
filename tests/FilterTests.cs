@@ -18,25 +18,7 @@ public class FilterTests
 
     // ---- whole update against a fake price service
 
-    /// <summary>What the app sees: prices as src/Collector publishes them, read from a pretend poe.ninja.</summary>
     sealed class Fake : HttpMessageHandler
-    {
-        public bool Fail;
-        public string Price = "9";
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
-        {
-            var u = r.RequestUri!.ToString();
-            Assert.DoesNotContain("poe.ninja", u);
-            if (Fail && u.StartsWith(PriceFeed.Address)) return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
-            var text = u.StartsWith(PriceFeed.Address) ? (await Collector.Collect(new NinjaClient(new Ninja { Price = Price }))).GetValueOrDefault(u[PriceFeed.Address.Length..])
-                : u.Contains("NeverSink") ? "Show # $type->uniques $tier->t1 !a\n\tRarity Unique\n\tBaseType == \"Heavy Belt\"\n\nHide # $type->uniques $tier->t3 !b\n\tRarity Unique\n\tBaseType == \"Ring\"\n"
-                : u.Contains("base_items") ? """{"a":{"name":"Heavy Belt"},"b":{"name":"Divine Orb"},"c":{"name":""},"d":{"name":"Omen of Light","visual_identity":{"dds_file":"Art/Omens/A B.dds"}},"e":{"name":"Abyss Tablet"}}"""
-                : null;
-            return text is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) };
-        }
-    }
-
-    sealed class Ninja : HttpMessageHandler
     {
         public bool Fail;
         public string Price = "9";
@@ -45,8 +27,9 @@ public class FilterTests
         {
             var u = r.RequestUri!.ToString();
             if (Fail && u.Contains("type=Currency")) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
-            var json = u.EndsWith("/leagues") ? """[{"id":"Now","name":"Now"},{"id":"HC Now","name":"HC Now"},{"id":"Empty","name":"Empty"}]"""
-                : u.Contains("league=Empty") ? null
+            var json = u.EndsWith("/leagues") ? """[{"id":"Now","name":"Now"},{"id":"HC Now","name":"HC Now"}]"""
+                : u.Contains("NeverSink") ? "Show # $type->uniques $tier->t1 !a\n\tRarity Unique\n\tBaseType == \"Heavy Belt\"\n\nHide # $type->uniques $tier->t3 !b\n\tRarity Unique\n\tBaseType == \"Ring\"\n"
+                : u.Contains("base_items") ? """{"a":{"name":"Heavy Belt"},"b":{"name":"Divine Orb"},"c":{"name":""},"d":{"name":"Omen of Light","visual_identity":{"dds_file":"Art/Omens/A B.dds"}},"e":{"name":"Abyss Tablet"}}"""
                 : u.Contains("type=Currency") ? $$"""{"core":{{Core(100)}},"items":[{"id":"divine","name":"Divine Orb"},{"id":"ex","name":"Exalted Orb"},{"id":"odd","name":"Odd Thing"}],"lines":[{"id":"divine","primaryValue":1,"volumePrimaryValue":50},{"id":"ex","primaryValue":0.0098,"volumePrimaryValue":9},{"id":"odd","primaryValue":null}]}"""
                 : u.Contains("type=Ritual") ? $$"""{"core":{{Core(100)}},"items":[{"id":"light","name":"Omen of Light","category":"Ritual"}],"lines":[{"id":"light","primaryValue":0.5,"volumePrimaryValue":20}]}"""
                 // This section's own rate differs, which must not change what a Divine Orb is worth.
@@ -87,7 +70,7 @@ public class FilterTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
             Asked++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"Leagues":[{"Name":"Now","File":"now.json"}]}""") });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""[{"id":"Now"}]""") });
         }
     }
 
@@ -99,31 +82,6 @@ public class FilterTests
         await client.Leagues();
         Assert.Equal(new League("Now", true), Assert.Single(await client.Leagues()));
         Assert.Equal(1, web.Asked);
-    }
-
-    [Fact]
-    public async Task NothingIsPublishedWhenADownloadFails() =>
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Collector.Collect(new NinjaClient(new Ninja { Fail = true })));
-
-    [Fact]
-    public async Task ALeagueWithoutPricesIsListedButHasNone()
-    {
-        var (_, fake, _) = Setup();
-        var client = new PriceClient(fake);
-        Assert.Equal(new[] { "Now", "HC Now", "Empty" }, (await client.Leagues()).Select(l => l.Name));
-        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => client.Prices("Empty", new Dictionary<string, string>()));
-        Assert.Equal("No prices yet for Empty.", e.Message);
-        Assert.NotEmpty((await client.Prices("HC Now", new Dictionary<string, string>())).Items);
-    }
-
-    [Fact]
-    public void SaysWhenThePricesAreOld()
-    {
-        var now = new DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc);
-        string Age(double hours) => new UpdateResult("L", 300, new(), new(), "", false, 0, new(), now.AddHours(-hours)).Age(now);
-        Assert.Equal("", Age(2));
-        Assert.Equal(" These prices are 5 hours old.", Age(5));
-        Assert.Equal(" These prices are 3 days old.", Age(72));
     }
 
     [Fact]

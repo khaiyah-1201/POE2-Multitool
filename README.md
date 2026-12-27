@@ -112,9 +112,8 @@ The game must run windowed or borderless. The first time, about 10 MB of item pi
 
 ## Data
 
-Prices come from the economy API of [poe.ninja](https://poe.ninja/poe2/economy). It asks programs not to call it from every
-user's PC, so one PC reads it once an hour (`install-price-upload.ps1`), or GitHub when that PC is off (`.github/workflows/prices.yml`), and puts the result on this project's `prices` branch,
-where the app gets it. The app itself never contacts poe.ninja. It tells you when the prices are more than 3 hours old. Item names and omen pictures come from [RePoE](https://repoe-fork.github.io/poe2/). The app does not use the trade site's internal API,
+Prices come from the economy API of [poe.ninja](https://poe.ninja/poe2/economy), which updates them about
+once an hour. Item names and omen pictures come from [RePoE](https://repoe-fork.github.io/poe2/). The app does not use the trade site's internal API,
 which GGG does not allow, and never touches the game itself.
 
 Rare rules are based on [NeverSink's filter](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2)
