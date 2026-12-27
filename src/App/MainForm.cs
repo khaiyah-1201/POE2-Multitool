@@ -599,7 +599,7 @@ sealed class MainForm : Form
     {
         if (last is null) return;
         var c = last.Coins;
-        status.Text = $"{last.League}, 1 Divine = " + (c.Third is { } third ? $"{c.Divine / c.Worth(c.Second):N0} {c.Second}, 1 {c.Second} = {c.Worth(c.Second) / c.Worth(third):N1} {third}" : $"{c.Divine:N0} Exalted. No Chaos Orb price yet") + $". Checked {checkedAt:HH:mm}.";
+        status.Text = $"{last.League}, 1 Divine = " + (c.Third is { } third ? $"{c.Divine / c.Worth(c.Second):N0} {c.Second}, 1 {c.Second} = {c.Worth(c.Second) / c.Worth(third):N1} {third}" : $"{c.Divine:N0} Exalted. No Chaos Orb price yet") + $". Checked {checkedAt:HH:mm}." + last.Age(DateTime.UtcNow);
     }
 
     void FillGrid()

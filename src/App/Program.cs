@@ -57,6 +57,6 @@ static class Log
 
     public static string Describe(UpdateResult r) =>
         $"{r.League}: {r.Items.Count(i => i.Price > 0)} prices, {r.TierChanges} tier changes, " +
-        (r.Changed ? "filter written" : "filter already up to date") +
+        (r.Changed ? "filter written" : "filter already up to date") + r.Age(DateTime.UtcNow) +
         (r.Skipped.Count > 0 ? $". Skipped unknown names: {string.Join(", ", r.Skipped)}" : "");
 }

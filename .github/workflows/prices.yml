@@ -1,0 +1,39 @@
+# Once an hour, reads the prices from poe.ninja and puts them on the "prices" branch, where every copy of the app gets
+# them. That branch is replaced each time, so it never grows. If anything fails, the last good prices stay up.
+# GitHub only runs the schedule from the main branch, and pauses it after 60 days without activity in the repository.
+name: Prices
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main, feature/crafting-assistant]
+    paths: [".github/workflows/prices.yml", "src/Collector/**", "src/Core/PriceFeed.cs", "src/Core/Web.cs"]
+permissions:
+  contents: write
+concurrency:
+  group: prices
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 7.0.x
+      - run: dotnet run --project src/Collector -c Release -- "$RUNNER_TEMP/prices/v1"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/prices"
+          echo "Prices from the economy API of [poe.ninja](https://poe.ninja/poe2/economy), collected once an hour for POE2-Multitool. This branch is replaced every time." > README.md
+          git init -q -b prices
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Prices of $(date -u '+%Y-%m-%d %H:%M') UTC"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" prices

@@ -3,9 +3,12 @@ using System.Text.Json;
 namespace Poe2Multitool;
 
 public sealed record UpdateResult(string League, double DivinePrice, List<PricedItem> Items, Dictionary<string, (Tier Tier, bool Shown)> Placed,
-    string OutputPath, bool Changed, int TierChanges, List<string> Skipped)
+    string OutputPath, bool Changed, int TierChanges, List<string> Skipped, DateTime Collected = default)
 {
     public Coins Coins { get; } = Rates(DivinePrice, Items);
+
+    /// <summary>A warning when the prices were collected long ago, because the hourly job stopped. Empty otherwise.</summary>
+    public string Age(DateTime utcNow) => (utcNow - Collected).TotalHours is >= 3 and var h ? $" These prices are {(h < 48 ? $"{h:N0} hours" : $"{h / 24:N0} days")} old." : "";
 
     public static Coins Rates(double divine, IEnumerable<PricedItem> items) => new(divine, items.FirstOrDefault(i => !i.IsUnique && i.Name == "Chaos Orb")?.Price ?? 0);
 
@@ -47,7 +50,8 @@ public sealed class Updater
         progress?.Report("Reading item names...");
         var pictures = await KnownItems(ct);
         var known = pictures.Keys.ToHashSet();
-        var items = await client.Prices(league.Name, pictures, progress, ct);
+        progress?.Report("Reading prices...");
+        var (items, collected) = await client.Prices(league.Name, pictures, ct);
         if (!items.Any(i => i.Price > 0)) throw new InvalidOperationException($"No prices yet for {league.Name}.");
 
         var divine = items.FirstOrDefault(i => i.BaseType == "Divine Orb" && i.Price > 0)?.Price ?? throw new InvalidOperationException($"No Divine Orb price yet for {league.Name}.");
@@ -62,7 +66,7 @@ public sealed class Updater
         if (changed)
             AtomicFile.Write(output, $"{FilterWriter.Marker}\n# League: {league.Name}. Updated {DateTime.Now:yyyy-MM-dd HH:mm}. Prices: poe.ninja\n" + body);
 
-        return new(league.Name, divine, items, placed, output, changed, TierChanges(league.Name, placed), skipped);
+        return new(league.Name, divine, items, placed, output, changed, TierChanges(league.Name, placed), skipped, collected);
     }
 
     /// <summary>The filter to build on at the chosen rare strictness, which is what the user edits.</summary>
