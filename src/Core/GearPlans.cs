@@ -13,7 +13,8 @@ public sealed record Want(string Name, Regex Text, int Max = 1, int Tier = 3)
 
 /// <summary>
 /// What a good item of some gear looks like: mods that work together, not just high ones. Set by hand from the items in
-/// TFT's mirror shop (tftrove.com, December 2026). Gear it had none of, such as boots and helmets, is our own judgement.
+/// TFT's mirror shop (tftrove.com, December 2026). It had no boots, helmets, belts, shields or foci: those follow what public
+/// guides for patch 1.0 agree on (RankedBoost's crafting pages, Maxroll's builds), and leave out what they call filler.
 /// </summary>
 /// <param name="Key">The mods that make it what it is, most wanted first.</param>
 /// <param name="Also">Mods that go well with those.</param>
@@ -48,29 +49,31 @@ public sealed record GearPlan(string Name, Want[] Key, Want[] Also, Want? MustHa
         // Rare finds: they fit, but nothing should be aimed at them.
         Magnitudes = T("stronger modifiers", "Modifier magnitudes"), SpellArrows = T("additional spell projectiles", "Spell Skills to fire"), Ailments = T("ailments or curses", "(Magnitude of .*Ailments|Decay|Withered Magnitude|Ignite Magnitude|Curse Magnitudes)", 4),
         Sockets = T("stronger socketed items", "effect of Socketed"), Auras = T("aura magnitudes", "Aura Skills have"), ProjectileDamage = T("projectile damage", "increased Projectile Damage"),
-        Flasks = T("flasks or charms", "Flask|Charm"), Stun = T("stun threshold", "Stun Threshold") with { IsPrefix = false };
+        Stun = T("stun threshold", "Stun Threshold") with { IsPrefix = false };
 
     // The same mods sit on the other side on some gear.
     static readonly Want AmuletSpellLevels = SpellLevels with { IsPrefix = false }, SceptreMinionLevels = MinionLevels with { IsPrefix = true },
-        // Only an essence or alloy gives these, so no orb can be aimed at them.
-        RingAttackSpeed = AttackSpeed with { IsPrefix = null }, GloveCritDamage = CritDamage with { IsPrefix = null };
+        // Only an essence, alloy or bone gives these, so no orb can be aimed at them.
+        RingAttackSpeed = AttackSpeed with { IsPrefix = null }, OtherCritDamage = CritDamage with { IsPrefix = null }, BoneMinionLevels = MinionLevels with { IsPrefix = null };
 
-    static readonly Want[] Safe = { Resist, Attributes, Rarity, Layer, Recharge, Mana, Stun };
+    static readonly Want[] Safe = { Attributes, Rarity, Layer, Recharge, Mana, Stun };
     /// <summary>
     /// Defensive gear as two sets. Around life, that and the armour or evasion of the base fill the prefixes. Around energy
     /// shield every prefix should add to that, so life and mana only get in the way. Both want resistances as suffixes.
+    /// <paramref name="also"/> is the rest that is worth keeping.
     /// </summary>
     static GearPlan[] Defensive(string name, Want? first = null, params Want[] also)
     {
         var must = first is null ? Array.Empty<Want>() : new[] { first };
         return new GearPlan[]
         {
-            new("energy shield " + name, must.Concat(new[] { OnlyShield, Resist }).ToArray(), also.Concat(Safe).Where(t => t != Resist && t != Mana && t != Spirit).ToArray(), first) { EnergyShield = true },
-            new(name, must.Concat(new[] { Life, Armour, Resist }).ToArray(), also.Concat(Safe).Where(t => t != Resist).ToArray(), first) { EnergyShield = false }
+            new("energy shield " + name, must.Concat(new[] { OnlyShield, Resist }).ToArray(), also.Where(t => t != Mana && t != Spirit).ToArray(), first) { EnergyShield = true },
+            new(name, must.Concat(new[] { Life, Armour, Resist }).ToArray(), also, first) { EnergyShield = false }
         };
     }
 
-    static readonly GearPlan[] Shield = Defensive("shield", null, Block, MaxResist);
+    // The armour of a shield matters more than life on it.
+    static readonly GearPlan[] Shield = Defensive("shield", null, Block, MaxResist, Layer).Select(p => p.EnergyShield == false ? p with { Key = new[] { Armour, Resist, Life } } : p).ToArray();
     static readonly GearPlan Caster = new("caster weapon", new[] { SpellLevels, SpellDamage, Extra, CastSpeed, SpellCrit, SpellCritDamage }, new[] { Mana, ManaRegen, SpellArrows, Ailments, Magnitudes });
     static readonly GearPlan[] Martial =
     {
@@ -83,14 +86,14 @@ public sealed record GearPlan(string Name, Want[] Key, Want[] Also, Want? MustHa
     {
         ["Gloves"] = new GearPlan[]
         {
-            new("attack gloves", new[] { AddedAttack, AttackSpeed, CritChance, AttackLevels, GloveCritDamage, Penetration }, new[] { Resist, Life, Accuracy, Attributes, Leech, Pierce, ProjectileDamage, Arrows with { IsPrefix = null } }),
+            new("attack gloves", new[] { AddedAttack, AttackSpeed, CritChance, AttackLevels, OtherCritDamage, Penetration }, new[] { Resist, Life, Accuracy, Attributes, Leech, Pierce, ProjectileDamage, Arrows with { IsPrefix = null } }),
             new("ailment gloves", new[] { Ailments }, new[] { Armour, Life, Resist, Sockets, Attributes }),
-        }.Concat(Defensive("defensive gloves")).ToArray(),
+        }.Concat(Defensive("defensive gloves", null, Safe)).ToArray(),
         ["Boots"] = Defensive("boots", Move, Spirit),
-        ["Helmets"] = Defensive("helmet").Concat(new GearPlan[] { new("minion helmet", new[] { MinionLevels, Armour, Life }, new[] { Resist, Attributes, Mana, Recharge }, MinionLevels) }).ToArray(),
-        ["Body Armours"] = Defensive("body armour", null, Spirit),
+        ["Helmets"] = Defensive("helmet").Concat(Defensive("minion helmet", MinionLevels)).Concat(Defensive("crit helmet", CritChance, OtherCritDamage)).ToArray(),
+        ["Body Armours"] = Defensive("body armour", null, Safe.Prepend(Spirit).ToArray()),
         ["Shields"] = Shield, ["Tower Shields"] = Shield, ["Bucklers"] = Shield, ["Crest Shields"] = Shield, ["Targes"] = Shield,
-        ["Foci"] = new GearPlan[] { new("caster focus", new[] { SpellLevels, SpellDamage, CastSpeed, SpellCrit, SpellCritDamage, Armour }, new[] { Mana, ManaRegen, Resist, Attributes, Recharge }) }.Concat(Defensive("focus")).ToArray(),
+        ["Foci"] = new GearPlan[] { new("caster focus", new[] { SpellLevels, SpellDamage, CastSpeed, OnlyShield, SpellCrit, SpellCritDamage }, new[] { Resist, Mana }) }.Concat(Defensive("focus")).Concat(Defensive("minion focus", BoneMinionLevels)).ToArray(),
         ["Rings"] = new GearPlan[]
         {
             new("attack ring", new[] { AddedAttack, RingAttackSpeed, Accuracy }, new[] { Resist, Life, Attributes, Rarity, Leech }),
@@ -104,7 +107,7 @@ public sealed record GearPlan(string Name, Want[] Key, Want[] Also, Want? MustHa
             new("minion amulet", new[] { MinionLevels, Spirit }, new[] { Armour, Life, Resist, Attributes, Mana }, MinionLevels),
             new("defensive amulet", new[] { Life, Armour, Spirit }, new[] { Resist, Attributes, Recoup, Rarity, Mana })
         },
-        ["Belts"] = new GearPlan[] { new("belt", new[] { Life, Resist }, new[] { Armour, Attributes, Stun, Flasks, Mana }) },
+        ["Belts"] = new GearPlan[] { new("belt", new[] { Life, Resist }, new[] { Armour, Attributes, Stun }) },
         ["Quivers"] = new GearPlan[] { new("quiver", new[] { AddedAttack, AttackLevels, BowDamage, AttackSpeed, CritDamage, CritChance, Arrows }, new[] { Accuracy, Pierce, Attributes }) },
         ["Sceptres"] = new GearPlan[] { new("sceptre", new[] { Spirit, SceptreMinionLevels, Allies, AllySpeed }, new[] { MinionLife, Regen, Auras, Mana, ManaRegen, Presence }) },
         ["Bows"] = Bows, ["Wands"] = new[] { Caster }, ["Staves"] = new[] { Caster }

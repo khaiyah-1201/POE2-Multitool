@@ -199,6 +199,25 @@ public class CraftTests
         Assert.Equal((plan, ""), (fit.Plan.Name, string.Join("|", all.Except(fit.Fits).Select(m => m.Text))));
     }
 
+    /// <summary>Gear the mirror shop had none of, as public guides for patch 1.0 describe it. The last mod is one they call filler.</summary>
+    [Theory]
+    [InlineData("Boots", "str", "boots", "35% increased Movement Speed|+150 to maximum Life|+45% to Fire Resistance|+45% to Cold Resistance|+27% to Chaos Resistance|20% increased Rarity of Items found")]
+    [InlineData("Boots", "dex", "boots", "35% increased Movement Speed|+147 to maximum Life|100% increased Evasion Rating|+45% to Fire Resistance|+45% to Cold Resistance|+200 to Stun Threshold")]
+    [InlineData("Boots", "int", "energy shield boots", "35% increased Movement Speed|+60 to maximum Energy Shield|90% increased Energy Shield|+45% to Fire Resistance|+45% to Cold Resistance|+80 to maximum Mana")]
+    [InlineData("Helmets", "str", "helmet", "+200 to Armour|100% increased Armour|+120 to maximum Life|+45% to Fire Resistance|+45% to Cold Resistance|+30 to Intelligence")]
+    [InlineData("Helmets", "int", "energy shield minion helmet", "+2 to Level of all Minion Skills|+90 to maximum Energy Shield|100% increased Energy Shield|40% increased Energy Shield, +30 to maximum Mana|+45% to Fire Resistance|+120 to maximum Life")]
+    [InlineData("Helmets", "dex", "crit helmet", "34% increased Critical Hit Chance|25% increased Critical Damage Bonus|+120 to maximum Life|100% increased Evasion Rating|+150 to Evasion Rating|+30 to Dexterity")]
+    [InlineData("Belts", "", "belt", "+170 to maximum Life|+45% to Fire Resistance|+45% to Cold Resistance|+27% to Chaos Resistance|30% increased Flask Charges gained")]
+    [InlineData("Tower Shields", "str", "shield", "+300 to Armour|100% increased Armour|+150 to maximum Life|+45% to Fire Resistance|+45% to Cold Resistance|+30 to Strength")]
+    [InlineData("Foci", "int", "caster focus", "+1 to Level of all Spell Skills|60% more Spell Damage|90% increased Energy Shield|25% increased Cast Speed|+45% to Fire Resistance|40% increased Mana Regeneration Rate")]
+    [InlineData("Foci", "int", "energy shield minion focus", "+1 to Level of all Minion Skills|+90 to maximum Energy Shield|90% increased Energy Shield|+45% to Fire Resistance|+45% to Cold Resistance|+30 to Intelligence")]
+    public void GuideItemsAreGoodSets(string kind, string defences, string plan, string mods)
+    {
+        var all = mods.Split('|').Select(m => new CopiedMod(true, m, 1)).ToList();
+        var fit = PlanFit.Best(kind, all, defences);
+        Assert.Equal((plan, all[^1].Text), (fit.Plan.Name, string.Join("|", all.Except(fit.Fits).Select(m => m.Text))));
+    }
+
     [Fact]
     public void BonesFollowTheGear()
     {
