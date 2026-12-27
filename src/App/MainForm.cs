@@ -34,6 +34,8 @@ sealed class MainForm : Form
     readonly DarkGrid grid = new() { Dock = DockStyle.Fill };
 
     readonly DarkButton update = new() { Text = "Update now", Main = true, AutoSize = false, Dock = DockStyle.Bottom, Height = Theme.Px(36) };
+    readonly DarkButton newVersion = new() { AutoSize = false, Dock = DockStyle.Top, Height = Theme.Px(36) };
+    readonly Panel newVersionPlace = new() { Dock = DockStyle.Bottom, Height = Theme.Px(44), Visible = false };
     readonly Label status = new() { Dock = DockStyle.Fill, AutoEllipsis = true, Text = "Starting..." };
     readonly Panel sidebar = new() { Dock = DockStyle.Left, Width = Theme.Px(200), BackColor = Theme.Side, Padding = new Padding(Theme.Px(12), Theme.Px(20), Theme.Px(12), Theme.Px(16)) };
     readonly Panel content = new() { Dock = DockStyle.Fill, Padding = new Padding(Theme.Px(28), Theme.Px(20), Theme.Px(28), 0) };
@@ -47,7 +49,7 @@ sealed class MainForm : Form
     UpdateResult? last;
     DateTime checkedAt;
 
-    public MainForm(bool startHidden)
+    public MainForm(bool startHidden, bool updated = false)
     {
         this.startHidden = startHidden;
         editor = new RuleEditor(settings, new IconStore(client), async () =>
@@ -108,6 +110,8 @@ sealed class MainForm : Form
         Controls.Add(content);
         Controls.Add(Footer());
         Controls.Add(sidebar);
+        newVersionPlace.Controls.Add(newVersion);
+        sidebar.Controls.Add(newVersionPlace);
         sidebar.Controls.Add(update);
         AddPage("Prices", "\uE8FD", pricesPage, 3);
         AddPage("Crafting", "\uE90F", craftPage, 2);
@@ -175,7 +179,8 @@ sealed class MainForm : Form
         startup.CheckedChanged += (_, _) => SetStartup();
         search.TextChanged += (_, _) => FillGrid();
         update.Click += async (_, _) => await RunUpdate();
-        timer.Tick += async (_, _) => await RunUpdate();
+        newVersion.Click += async (_, _) => await InstallNewVersion();
+        timer.Tick += async (_, _) => { await RunUpdate(); await LookForNewVersion(); };
         timer.Interval = settings.IntervalMinutes * 60_000;
         timer.Start();
         ShowRareHelp();
@@ -185,7 +190,8 @@ sealed class MainForm : Form
         _ = Handle;
         ApplyRitual();
         popup.Listen(settings.CraftCheck);
-        BeginInvoke(async () => { await LoadLeagues(); await RunUpdate(); });
+        if (updated) tray.ShowBalloonTip(4000, Text, $"Updated to version {AppUpdate.Name(Installed.Version)}.", ToolTipIcon.Info);
+        BeginInvoke(async () => { await LoadLeagues(); await RunUpdate(); await LookForNewVersion(); });
     }
 
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(value && (!startHidden || opened));
@@ -212,6 +218,47 @@ sealed class MainForm : Form
         base.OnFormClosing(e);
         // Closing the main form does not end the app if it was never shown.
         Application.Exit();
+    }
+
+    readonly AppUpdate releases = new();
+    NewVersion? found;
+    DateTime lookedAt;
+
+    /// <summary>Once a day, asks GitHub whether there is a newer release.</summary>
+    async Task LookForNewVersion()
+    {
+        if (!Installed.Released || found is not null || DateTime.UtcNow - lookedAt < TimeSpan.FromDays(1)) return;
+        lookedAt = DateTime.UtcNow;
+        try
+        {
+            if ((found = await releases.Check(Installed.Version)) is null) return;
+            newVersion.Text = $"Get version {found.Name}";
+            newVersionPlace.Visible = true;
+            tray.ShowBalloonTip(6000, Text, $"Version {found.Name} is out. Open the app and press \"{newVersion.Text}\".", ToolTipIcon.Info);
+        }
+        catch (Exception e) { Log.Add("Could not look for a new version: " + e.Message); }
+    }
+
+    async Task InstallNewVersion()
+    {
+        // Not while the filter is being written.
+        if (found is null || busy) return;
+        busy = true;
+        newVersion.Enabled = update.Enabled = false;
+        try
+        {
+            await releases.Install(found, Installed.Path, new Progress<int>(p => status.Text = $"Downloading version {found.Name}, {p}%..."));
+            Log.Add($"Updated from {AppUpdate.Name(Installed.Version)} to {found.Name}");
+            Installed.Restart(Installed.Path);
+            quitting = true;
+            Close();
+        }
+        catch (Exception e)
+        {
+            Log.Add("Update to a new version failed: " + e.Message);
+            status.Text = $"Version {found.Name} could not be installed, so nothing has changed. {e.Message}\nYou can download it from {AppUpdate.Page}";
+        }
+        finally { busy = false; newVersion.Enabled = update.Enabled = true; }
     }
 
     void SaveSettings()
@@ -590,7 +637,7 @@ sealed class MainForm : Form
         foot.Controls.Add(new Label
         {
             Dock = DockStyle.Bottom, Height = Theme.Px(18), AutoEllipsis = true, ForeColor = Theme.Dim, Font = Theme.Small,
-            Text = "Prices from poe.ninja. This product isn't affiliated with or endorsed by Grinding Gear Games in any way."
+            Text = (Installed.Released ? $"Version {AppUpdate.Name(Installed.Version)}. " : "") + "Prices from poe.ninja. This product isn't affiliated with or endorsed by Grinding Gear Games in any way."
         });
         return foot;
     }

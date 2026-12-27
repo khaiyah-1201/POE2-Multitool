@@ -19,19 +19,31 @@ static class Program
             catch (Exception e) { Log.Add("FAILED: " + e.Message); return 1; }
         }
 
-        using var single = new Mutex(true, "POE2-Multitool", out var first);
+        ApplicationConfiguration.Initialize();
+        var updated = args.Contains("--updated");
+        if (!updated && Installed.ReplacedOlder()) return 0;
+
+        // An update starts the new version while the old one is still closing.
+        var wait = TimeSpan.FromSeconds(updated ? 20 : 0);
+        using var single = new Mutex(false, "POE2-Multitool");
         // Versions from before the rename use this name, and both would write the same filter.
-        using var older = new Mutex(true, "Poe2FilterUpdater", out var firstOlder);
-        if (!first || !firstOlder)
+        using var older = new Mutex(false, "Poe2FilterUpdater");
+        if (!Take(single, wait) || !Take(older, wait))
         {
             MessageBox.Show("POE2-Multitool is already running. Look for its icon next to the clock.", "POE2-Multitool");
             return 0;
         }
         Settings.MoveOldFolder();
         MoveStartup();
-        ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm(args.Contains("--tray")));
+        if (Installed.Released) AppUpdate.CleanUp(Installed.Path);
+        Application.Run(new MainForm(args.Contains("--tray"), updated));
         return 0;
+    }
+
+    static bool Take(Mutex mutex, TimeSpan wait)
+    {
+        try { return mutex.WaitOne(wait); }
+        catch (AbandonedMutexException) { return true; } // The other copy was closed without letting go of it.
     }
 
     // Start with Windows, set by a version from before the rename.

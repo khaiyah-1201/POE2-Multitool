@@ -72,5 +72,26 @@ public sealed class Web
         }
     }
 
+    /// <summary>Saves a large file as it arrives. Fails when it stalls for a minute or is larger than it can be.</summary>
+    public async Task Download(string url, string file, long largest, IProgress<int>? percent = null, CancellationToken ct = default)
+    {
+        using var r = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        r.EnsureSuccessStatusCode();
+        await using var from = await r.Content.ReadAsStreamAsync(ct);
+        await using var to = File.Create(file);
+        var part = new byte[81920];
+        long size = 0, total = r.Content.Headers.ContentLength ?? 0;
+        while (true)
+        {
+            using var stalled = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            stalled.CancelAfter(TimeSpan.FromMinutes(1));
+            var n = await from.ReadAsync(part, stalled.Token);
+            if (n == 0) return;
+            if ((size += n) > largest) throw new InvalidOperationException("The download is larger than expected.");
+            await to.WriteAsync(part.AsMemory(0, n), ct);
+            if (total > 0) percent?.Report((int)(100 * size / total));
+        }
+    }
+
     public Task<byte[]> GetBytes(string url, CancellationToken ct = default) => http.GetByteArrayAsync(url, ct);
 }

@@ -8,6 +8,8 @@
     <AssemblyName>POE2-Multitool</AssemblyName>
     <RootNamespace>Poe2Multitool</RootNamespace>
     <RollForward>Major</RollForward>
+    <!-- The release workflow sets the real one from the tag. -->
+    <Version>0.0.0</Version>
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>

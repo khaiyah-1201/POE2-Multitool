@@ -17,9 +17,13 @@ jobs:
       - run: dotnet test tests --nologo
       - name: Package
         shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
+          $version = $env:TAG.TrimStart("v")
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Tag must look like v1.2.3" }
           $out = "publish/POE2-Multitool"
-          dotnet publish src/App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $out
+          dotnet publish src/App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:Version=$version -o $out
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item README.md, THIRD-PARTY-NOTICES.md $out
           Compress-Archive -Path $out -DestinationPath POE2-Multitool-win-x64.zip
