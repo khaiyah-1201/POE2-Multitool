@@ -99,16 +99,17 @@ sealed class CraftPopup : Form
         Line("", font: Theme.Small);
         foreach (var m in item.Mods)
         {
-            var good = CraftAdvice.IsGood(m);
-            Line(m.Text, m.Tier is null ? "No tier" : $"Tier {m.Tier}", good ? Theme.Text : Theme.Dim, end: good ? Theme.Accent : Theme.Dim);
+            var good = advice.Fits.Contains(m);
+            Line(m.Text, m.Tier is null ? m.Made == "" ? "No tier" : m.Made : $"Tier {m.Tier}", good ? Theme.Text : Theme.Dim, end: good ? Theme.Accent : Theme.Dim);
         }
         if (item.Mods.Count > 0) Line("", font: Theme.Small);
         foreach (var why in advice.Reasons) Line("\u2022 " + why);
         if (advice.Next != "")
         {
             Line("", font: Theme.Small);
-            Line("Next: " + advice.Orb, font: Theme.Heading);
+            Line("Next: " + advice.Use, font: Theme.Heading);
             Line(advice.Next, ink: Theme.Dim, font: Theme.Small);
+            if (advice.Or != "") Line("Or " + advice.Or, ink: Theme.Dim, font: Theme.Small);
         }
         body.ResumeLayout(true);
         Fit();

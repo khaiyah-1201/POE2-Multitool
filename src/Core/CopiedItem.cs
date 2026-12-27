@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 namespace Poe2Multitool;
 
 /// <summary>A prefix or suffix of a copied item. Tier 1 is the best; mods from essences and the like have none.</summary>
-public sealed record CopiedMod(bool IsPrefix, string Text, int? Tier);
+/// <param name="Made">"Crafted" (from an essence or alloy), "Desecrated" or "Fractured". Empty for an ordinary mod.</param>
+public sealed record CopiedMod(bool IsPrefix, string Text, int? Tier, string Made = "");
 
 /// <summary>An item as the game copies it with Ctrl+C.</summary>
 public sealed record CopiedItem(string Class, string Rarity, string Name, string Base, int? Level)
@@ -15,7 +16,7 @@ public sealed record CopiedItem(string Class, string Rarity, string Name, string
     /// <summary>All other lines, such as "Corrupted" or "Unidentified".</summary>
     public List<string> Lines { get; init; } = new();
 
-    static readonly Regex Roll = new(@"(?<=\d)\(-?[\d.]+(?:-[\d.]+)?\)"), Kind = new(@" \([a-z ]+\)$"), Tier = new(@"\(Tier: (\d+)\)");
+    static readonly Regex Roll = new(@"(?<=\d)\(-?[\d.]+(?:-[\d.]+)?\)"), Kind = new(@" \([a-z ]+\)$"), Tier = new(@"\(Tier: (\d+)\)"), Made = new("Crafted|Desecrated|Fractured");
 
     /// <summary>Null when the text is not an item.</summary>
     public static CopiedItem? Read(string text, IEnumerable<string> bases)
@@ -40,7 +41,7 @@ public sealed record CopiedItem(string Class, string Rarity, string Name, string
                 var prefix = part[i].Contains("Prefix Modifier");
                 if (!part[i].StartsWith('{') || !prefix && !part[i].Contains("Suffix Modifier")) continue;
                 var lines = part.Skip(i + 1).TakeWhile(l => !l.StartsWith('{')).Select(l => Roll.Replace(Kind.Replace(l, ""), ""));
-                mods.Add(new(prefix, string.Join(", ", lines), Tier.Match(part[i]) is { Success: true } t ? int.Parse(t.Groups[1].Value) : null));
+                mods.Add(new(prefix, string.Join(", ", lines), Tier.Match(part[i]) is { Success: true } t ? int.Parse(t.Groups[1].Value) : null, Made.Match(part[i].Split('"')[0]).Value));
             }
         int? level = details.TryGetValue("Item Level", out var l) && int.TryParse(l, out var n) ? n : null;
         return new(Head("Item Class"), Head("Rarity"), names[0], type, level) { Details = details, Mods = mods, Lines = rest };
