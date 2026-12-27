@@ -7,7 +7,7 @@ on:
     - cron: "17 * * * *"
   workflow_dispatch:
   push:
-    branches: [main, feature/crafting-assistant]
+    branches: [main]
     paths: [".github/workflows/prices.yml", "src/Collector/**", "src/Core/PriceFeed.cs", "src/Core/Web.cs"]
 permissions:
   contents: write
