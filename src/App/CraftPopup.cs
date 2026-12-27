@@ -109,6 +109,7 @@ sealed class CraftPopup : Form
             Line("", font: Theme.Small);
             Line("Next: " + advice.Use, font: Theme.Heading);
             Line(advice.Next, ink: Theme.Dim, font: Theme.Small);
+            if (advice.Omen != "") Line("With " + advice.Omen, ink: Theme.Accent, font: Theme.Small);
             if (advice.Or != "") Line("Or " + advice.Or, ink: Theme.Dim, font: Theme.Small);
         }
         body.ResumeLayout(true);

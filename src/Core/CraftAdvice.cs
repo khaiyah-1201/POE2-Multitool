@@ -14,6 +14,8 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
 {
     /// <summary>Another way to go on, if there is one.</summary>
     public string Or { get; init; } = "";
+    /// <summary>The omen that makes the next step safer or more likely to fit, and how. Empty when none helps.</summary>
+    public string Omen { get; init; } = "";
     /// <summary>The mods that work together.</summary>
     public IReadOnlyCollection<CopiedMod> Fits { get; init; } = Array.Empty<CopiedMod>();
 
@@ -51,7 +53,7 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
             reasons.Add(fit.Keys == 0 ? "Its mods don't make a useful set yet" : $"Best as {fit.Plan.Name}: {string.Join(", ", fit.Has())}");
             if (fit.Weak.Count > 0) reasons.Add($"{Count(fit.Weak.Count, "mod")} of the right kind, but too low a tier");
             if (!fit.Usable) reasons.Add($"It needs {fit.Plan.MustHave!.Name}");
-            else if (fit.Keys > 0 && fit.Missing.Where(t => t.Max > 2 || !fit.Has(t)).Take(3).Select(t => t.Name).ToList() is { Count: > 0 } wants) reasons.Add("Would go well with: " + string.Join(", ", wants));
+            else if (fit.Keys > 0 && fit.Wishes.Take(3).Select(t => t.Name).ToList() is { Count: > 0 } wants) reasons.Add("Would go well with: " + string.Join(", ", wants));
             reasons.Add(prefixes + suffixes == 0 ? "No open slots left" : "Open: " + string.Join(" and ", new[] { (prefixes, "prefix"), (suffixes, "suffix") }.Where(s => s.Item1 > 0).Select(s => Count(s.Item1, s.Item2))));
         }
 
@@ -73,14 +75,22 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
         if (Regex.Match(item.Details.GetValueOrDefault("Quality", ""), @"\d+") is { Success: true } q && int.Parse(q.Value) > 20) { worth++; reasons.Add($"{q.Value}% quality, above the usual 20%"); }
 
         const CraftVerdict yes = CraftVerdict.Craft, maybe = CraftVerdict.Maybe, no = CraftVerdict.Skip;
-        CraftAdvice Say(CraftVerdict v, string use, string next, string or = "") =>
-            v == no ? new(v, reasons, "", "") { Fits = fit.Fits } : new(v, reasons, use, next) { Or = or, Fits = fit.Fits };
+        CraftAdvice Say(CraftVerdict v, string use, string next, string or = "", string omen = "") =>
+            v == no ? new(v, reasons, "", "") { Fits = fit.Fits } : new(v, reasons, use, next) { Or = or, Omen = omen, Fits = fit.Fits };
         var open = prefixes + suffixes;
 
         // An item can't have the same mod twice, and holds one mod from an essence or alloy and one desecrated mod.
         bool New(CraftWay w) => w.Classes.Contains(item.Class) && !item.Mods.Any(m => Bare(m.Text) == Bare(w.Mod));
         bool crafted = item.Mods.Any(m => m.Made == "Crafted"), desecrated = item.Mods.Any(m => m.Made == "Desecrated");
         CraftWay? Way(bool swaps, Func<CraftWay, bool> can) => crafted ? null : fit.Missing.Select(t => CraftWay.All.FirstOrDefault(w => w.Swaps == swaps && t.Text.IsMatch(w.Mod) && New(w) && can(w))).FirstOrDefault(w => w is not null);
+
+        static string Side(bool prefix) => prefix ? "Sinistral" : "Dextral";
+        // With room on both sides, an omen can point the new mod at the side that matters most.
+        string Aim(string omen)
+        {
+            if (prefixes == 0 || suffixes == 0 || fit.Keys == 0) return "";
+            return fit.Wishes.FirstOrDefault(t => t.IsPrefix is not null) is { IsPrefix: { } side } want ? $"Omen of {Side(side)} {omen}: it only adds a {(side ? "prefix" : "suffix")}, the side for {want.Name}." : "";
+        }
 
         switch (item.Rarity)
         {
@@ -115,13 +125,12 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
             });
             return found;
         }
+        // How a side looks to something that takes one of its mods at random.
+        string Only(bool prefix, int bad, int of) => $"it only takes a {(prefix ? "prefix" : "suffix")}" + (bad == of ? ", and none of those are worth keeping." : $", and {bad} of the {of} {(bad == 1 ? "is" : "are")} no loss.");
         var swap = Swap();
-        var swapText = "";
-        if (swap is { } s)
-        {
-            var side = s.Prefix ? "prefix" : "suffix";
-            swapText = $"Swaps a mod for {s.Way.Mod}. With an Omen of {(s.Prefix ? "Sinistral" : "Dextral")} Crystallisation it only takes a {side}" + (s.Bad == s.Of ? ", and none of those are worth keeping." : $", and {s.Bad} of the {s.Of} {(s.Bad == 1 ? "is" : "are")} no loss.");
-        }
+        var (swapText, swapOmen) = swap is { } s ? ($"Swaps a mod for {s.Way.Mod}.", $"Omen of {Side(s.Prefix)} Crystallisation: {Only(s.Prefix, s.Bad, s.Of)}") : ("", "");
+        var spoiled = item.Mods.Any(m => m.Made == "Desecrated" && !fit.Fits.Contains(m));
+        CraftAdvice Clean(CraftVerdict v) => Say(v, "Orb of Annulment", "Only with the omen: it takes off the desecrated mod, which doesn't fit. Then you can desecrate it again.", omen: "Omen of Light: it only removes the desecrated mod.");
 
         if (open > 0)
         {
@@ -129,13 +138,20 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
             var v = fit.Keys >= 2 ? good * 2 >= all && height >= 0 && (worth > 0 || good > 2) ? yes : maybe : good >= 2 && good * 2 >= all || good == 1 && all <= 2 ? maybe : no;
             if (!fit.Usable && v == yes) v = maybe;
             const string exalted = "adds a random mod to an open slot.";
-            if (!fit.Usable && swap is { } need) return Say(v, need.Way.Name, swapText, "Exalted Orb: " + exalted);
-            if (desecrated) return Say(v, "Exalted Orb", "A" + exalted[1..], swap is { } x ? $"{x.Way.Name}: {char.ToLower(swapText[0])}{swapText[1..]}" : "");
-            return Say(v, CraftWay.Bone(item.Class, item.Level), "Adds a desecrated mod to an open slot. You choose it from 3 at the Well of Souls.", "Exalted Orb: " + exalted);
+            if (!fit.Usable && swap is { } need) return Say(v, need.Way.Name, swapText, "Exalted Orb: " + exalted, swapOmen);
+            if (spoiled) return Clean(v);
+            var greater = open > 1 && good * 2 >= all ? "Omen of Greater Exaltation: it adds two mods at once." : "";
+            if (desecrated) return Say(v, "Exalted Orb", "A" + exalted[1..], swap is { } x ? $"{x.Way.Name}: {char.ToLower(swapText[0])}{swapText[1..]}" : "", Aim("Exaltation") is { Length: > 0 } aim ? aim : greater);
+            return Say(v, CraftWay.Bone(item.Class, item.Level), "Adds a desecrated mod to an open slot. You choose it from 3 at the Well of Souls.", "Exalted Orb: " + exalted,
+                Aim("Necromancy") is { Length: > 0 } side ? side : "Omen of Abyssal Echoes: you can reroll the 3 choices once.");
         }
         if (good == all) return Say(maybe, "Divine Orb", "Every mod already fits. This only rerolls their numbers.");
-        if (swap is { } full6) return Say(fit.Keys >= 2 && good >= 4 && full6.Bad * 2 >= full6.Of && height >= 0 ? yes : good >= 3 ? maybe : no, full6.Way.Name, swapText);
-        return Say(good >= 3 ? maybe : no, "Chaos Orb", $"Risky: it swaps a random mod, and {good} of the {all} are worth keeping.");
+        var left = good >= 3 ? maybe : no;
+        if (spoiled) return Clean(left);
+        if (swap is { } full6) return Say(fit.Keys >= 2 && good >= 4 && full6.Bad * 2 >= full6.Of && height >= 0 ? yes : left, full6.Way.Name, swapText, omen: swapOmen);
+        var worst = new[] { true, false }.Select(side => (Side: side, On: item.Mods.Where(m => m.IsPrefix == side && m.Made != "Fractured").ToList())).Select(x => (x.Side, Bad: x.On.Count(m => !fit.Fits.Contains(m)), Of: x.On.Count))
+            .Where(x => x.Bad > 0).OrderByDescending(x => (double)x.Bad / x.Of).FirstOrDefault();
+        return Say(left, "Chaos Orb", $"Risky: it swaps a random mod, and {good} of the {all} are worth keeping.", omen: worst.Of == 0 ? "" : $"Omen of {Side(worst.Side)} Erasure: {Only(worst.Side, worst.Bad, worst.Of)}");
     }
 
     static string Bare(string mod) => Regex.Replace(mod, @"[\d.+-]+", "").Trim();

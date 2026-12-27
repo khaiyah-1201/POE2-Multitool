@@ -89,7 +89,7 @@ public class CraftTests
         Assert.Contains("It needs movement speed", slow.Reasons);
         Assert.Equal("Essence of Hysteria", slow.Use);
         Assert.Contains("30% increased Movement Speed", slow.Next);
-        Assert.Contains("Omen of Sinistral Crystallisation it only takes a prefix, and 1 of the 3 is no loss", slow.Next);
+        Assert.Equal("Omen of Sinistral Crystallisation: it only takes a prefix, and 1 of the 3 is no loss.", slow.Omen);
         Assert.NotEqual(CraftVerdict.Craft, Gear("Boots", "life:1 armour:1 fr:1 cr:1").Verdict);
     }
 
@@ -102,6 +102,31 @@ public class CraftTests
         Assert.Equal("Chaos Orb", Gear("Gloves", "phys:1 fire:1 life:9 as:1 fr:1 cr:1:Crafted").Use);
         // A fractured mod can't be the one that goes.
         Assert.NotEqual("Prismatic Alloy", Gear("Gloves", "phys:1 fire:1 life:9:Fractured as:1 fr:1 cr:1").Use);
+    }
+
+    [Theory]
+    // Room on both sides: point it at the side that is still missing something.
+    [InlineData("Gloves", "phys:2 fire:2 fr:2", "Preserved Rib", "Omen of Sinistral Necromancy: it only adds a prefix, the side for added attack damage.")]
+    [InlineData("Boots", "move:1 life:2 armour:1 fr:1", "Preserved Rib", "Omen of Abyssal Echoes: you can reroll the 3 choices once.")]
+    [InlineData("Gloves", "phys:2 fire:2 fr:2:Desecrated", "Exalted Orb", "Omen of Sinistral Exaltation: it only adds a prefix, the side for added attack damage.")]
+    [InlineData("Gloves", "phys:2 fire:2 cold:2 fr:2:Desecrated", "Exalted Orb", "Omen of Greater Exaltation: it adds two mods at once.")]
+    // A desecrated mod that does not fit can be taken off for sure.
+    [InlineData("Gloves", "phys:2 fire:2 light:1:Desecrated", "Orb of Annulment", "Omen of Light: it only removes the desecrated mod.")]
+    [InlineData("Gloves", "phys:1 fire:1 life:9 as:1 fr:1 cr:1:Crafted", "Chaos Orb", "Omen of Sinistral Erasure: it only takes a prefix, and 1 of the 3 is no loss.")]
+    [InlineData("Gloves", "phys:1 fire:1 cold:1 as:1 fr:1 cr:1", "Divine Orb", "")]
+    public void AnOmenHelpsTheNextStep(string kind, string mods, string use, string omen)
+    {
+        var a = Gear(kind, mods);
+        Assert.Equal((use, omen), (a.Use, a.Omen));
+    }
+
+    /// <summary>A mod is only ever aimed for on the side the game has it.</summary>
+    [Fact]
+    public void EssencesAgreeOnTheSide()
+    {
+        foreach (var w in CraftWay.All.Where(w => !w.Name.Contains("Alloy")))
+            foreach (var t in w.Classes.SelectMany(c => GearPlan.For(c)).SelectMany(p => p.Key.Concat(p.Also)).Where(t => t.IsPrefix is not null && t.Text.IsMatch(w.Mod)))
+                Assert.True(t.IsPrefix == w.IsPrefix, $"{w.Name}: {w.Mod} as {t.Name}");
     }
 
     [Fact]
