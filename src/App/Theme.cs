@@ -9,9 +9,10 @@ static class Theme
 {
     public static readonly Color Back = Color.FromArgb(18, 19, 21), Side = Color.FromArgb(12, 13, 14), Surface = Color.FromArgb(28, 30, 33),
         Hover = Color.FromArgb(38, 41, 45), Line = Color.FromArgb(44, 47, 52), Text = Color.FromArgb(230, 230, 227),
-        Dim = Color.FromArgb(146, 150, 156), Off = Color.FromArgb(88, 92, 98), Accent = Color.FromArgb(205, 168, 96);
+        Dim = Color.FromArgb(146, 150, 156), Off = Color.FromArgb(88, 92, 98), Accent = Color.FromArgb(205, 168, 96),
+        Good = Color.FromArgb(126, 186, 120), Bad = Color.FromArgb(206, 112, 104);
 
-    public static readonly Font Body = new("Segoe UI", 9.5f), Small = new("Segoe UI", 8.5f), Title = new("Segoe UI Semibold", 16f);
+    public static readonly Font Body = new("Segoe UI", 9.5f), Small = new("Segoe UI", 8.5f), Title = new("Segoe UI Semibold", 16f), Heading = new("Segoe UI Semibold", 11f);
 
     static readonly float scale = Dpi();
     static float Dpi() { using var g = Graphics.FromHwnd(IntPtr.Zero); return g.DpiX / 96; }

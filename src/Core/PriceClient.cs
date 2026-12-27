@@ -196,6 +196,14 @@ public sealed class PriceClient
         return string.Join('\n', found.Select(f => $"{f.Key}\t{f.Value}"));
     }
 
+    /// <summary>The game's bases and mods, cut down to what CraftBook needs.</summary>
+    public async Task<string> CraftData(CancellationToken ct = default)
+    {
+        using var bases = JsonDocument.Parse(await GetText(RePoE + "base_items.min.json", ct));
+        using var mods = JsonDocument.Parse(await GetText(RePoE + "mods.min.json", ct));
+        return CraftBook.Compact(bases.RootElement, mods.RootElement);
+    }
+
     /// <summary>NeverSink's official semi-strict filter, for people without a filter of their own.</summary>
     public Task<string> OfficialFilter(CancellationToken ct = default) => GetText(NeverSink, ct);
 

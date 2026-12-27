@@ -76,6 +76,14 @@ public sealed class Updater
     public async Task<Dictionary<string, string>> KnownItems(CancellationToken ct = default) =>
         (await Daily("game-items.txt", client.BaseItems, ct)).Split('\n').Select(l => l.Split('\t')).Where(l => l.Length == 2).ToDictionary(l => l[0], l => l[1]);
 
+    /// <summary>What the crafting popup judges items by.</summary>
+    public async Task<CraftBook> CraftBook(Settings s, CancellationToken ct = default)
+    {
+        var data = await Daily("craft-data.txt", client.CraftData, ct);
+        var filter = await BaseFilter(s, ct: ct);
+        return await Task.Run(() => new CraftBook(data, FilterEditor.Read(filter)), ct);
+    }
+
     /// <summary>The text of the filter to build on.</summary>
     public async Task<string> BaseFilter(Settings s, IProgress<string>? progress = null, CancellationToken ct = default)
     {
