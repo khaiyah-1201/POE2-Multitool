@@ -1,17 +1,19 @@
 **Download:** `POE2-Multitool-win-x64.zip` below. Unzip it and run `POE2-Multitool.exe`. Windows 64-bit, nothing else to install.
 
 **What's new**
-- **Crafting check:** turn on **Check items I copy** on the **Crafting** page, then press Ctrl+C on a piece of gear in the game. A popup says finished, craft, maybe or skip, and why. It suggests the next orb, essence, alloy or bone, the omen that helps, and what each costs. If it says the tiers are missing, use Ctrl+Alt+C.
-- **Uncut gems:** any level worth something now shows, even low ones that the filter used to hide.
-- **Ritual overlay:** names items with a socket, items on red cells and greyed-out omens that used to show **?**.
-- **Faster updates:** prices are now collected once an hour for everyone, so an update takes a second or two and no longer calls poe.ninja from your PC.
+- **One-click updates:** this is the last version you need to download by hand. When a newer one is out, **Get version ...** appears in the sidebar and updates the app in place.
+- **Updates your old copy:** if an older version is running or starts with Windows, opening this one offers to replace it. Your settings are kept.
+- The version number is now shown at the bottom of the window.
 
-**Good to know about the crafting check**
-- It is a rough guide. It doesn't know the odds of each mod, what the result would sell for, or what your build needs. Read an expensive item's description in the game before using it.
-- It reads the clipboard once each time you copy, and sends nothing anywhere. It is off until you turn it on.
-- Jewels can't be judged, because their mods have no tiers.
+**New since 1.3.0**
+- **Crafting check:** copy a piece of gear with Ctrl+C to see whether it is worth crafting, what to use next and what that costs. Turn it on with **Check items I copy** on the **Crafting** page.
+- **Uncut gems** of any level show when they are worth something.
+- **Ritual overlay** names items with a socket, items on red cells and greyed-out omens.
+- **Prices** are collected once an hour for everyone, so updates are faster.
 
-**Updating:** right-click the app's icon next to the clock, choose Quit, then unzip and run the new one. Your settings are kept. If you use **Start with Windows**, turn it off and on again in the new version.
+**Updating:** unzip and run the new version. If it finds your old copy, choose Yes to update it. Otherwise right-click the old icon next to the clock, choose Quit, and use the new one.
+
+Once a day the app asks GitHub whether there is a newer version. Nothing is installed until you press the button.
 
 The app is not signed, so Windows may warn that the publisher is unknown.
 
