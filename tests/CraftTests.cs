@@ -140,6 +140,36 @@ public class CraftTests
         Assert.Equal(("No price", ""), (costs.Of("Swift Alloy"), costs.Total("Swift Alloy", "Omen of Light: x")));
     }
 
+    /// <summary>
+    /// The mods of the items people pay to have copied, as listed in TFT's mirror shop in December 2026. If these don't come
+    /// out as good sets, the plans are wrong. The shop had no boots, helmets, belts, shields or foci.
+    /// </summary>
+    [Theory]
+    [InlineData("Wands", "a caster weapon", "+3 to Level of all Spell Skills|56% more Spell Damage|72% increased Critical Hit Chance for Spells|38% increased Critical Spell Damage Bonus|+148 to maximum Mana, +1 to Level of all Spell Skills|Gain 10% of Elemental Damage as Extra Cold Damage, 31% increased Cast Speed")]
+    [InlineData("Staves", "a caster weapon", "97% more Spell Damage|Gain 68% of Damage as Extra Lightning Damage|+6 to Level of all Lightning Spell Skills|57% increased Critical Spell Damage Bonus|109% increased Critical Hit Chance for Spells|20% increased Explicit Lightning Modifier magnitudes|47% increased Cast Speed")]
+    [InlineData("Staves", "a caster weapon", "+5 to Level of all Chaos Spell Skills|99% more Spell Damage|17% chance for Spell Skills to fire 2 additional Projectiles|48% increased Cast Speed|57% increased Decay inflicted, 33% increased Withered Magnitude|+168 to maximum Mana, +1 to Level of all Spell Skills")]
+    [InlineData("Bows", "a physical weapon", "Adds 39 to 66 Physical Damage|254% increased Physical Damage|78% increased Physical Damage, +178 to Accuracy Rating|+4 to Level of all Projectile Skills|Bow Attacks have +199% Surpassing chance to fire an additional Projectile|18% increased Attack Speed")]
+    [InlineData("Bows", "a physical weapon", "205% increased Physical Damage|89% increased Physical Damage, +216 to Accuracy Rating|Adds 44 to 75 Physical Damage|+4 to Level of all Projectile Skills|Bow Attacks have +187% Surpassing chance to fire an additional Projectile|19% increased Attack Speed|15% increased Explicit Physical Modifier magnitudes")]
+    [InlineData("Two Hand Swords", "a physical weapon", "Adds 45 to 83 Physical Damage|179% increased Physical Damage|78% increased Physical Damage, +184 to Accuracy Rating|+5 to Level of all Melee Skills|+17 to Maximum Rage|28% increased Attack Speed")]
+    [InlineData("Quarterstaves", "an elemental weapon", "Adds 143 to 216 Fire Damage|Adds 17 to 327 Lightning Damage|Adds 109 to 170 Cold Damage|+5 to Level of all Melee Skills|28% increased Attack Speed|66% increased Critical Hit Chance|+25% to Critical Damage Bonus")]
+    [InlineData("Sceptres", "a sceptre", "38% increased Spirit, +45 to maximum Mana|Allies in your Presence deal 119% increased Damage|65% increased Spirit|Allies in your Presence have 37% increased Critical Hit Chance|Allies in your Presence have 38% increased Critical Damage Bonus|Aura Skills have 16% increased Magnitudes")]
+    [InlineData("Sceptres", "a sceptre", "+4 to Level of all Minion Skills|61% increased Spirit|Allies in your Presence deal 119% increased Damage|Allies in your Presence have 16% increased Attack Speed|Allies in your Presence Regenerate 30.8 Life per second|Minions have 49% increased maximum Life")]
+    [InlineData("Rings", "an attack ring", "Adds 5 to 102 Lightning damage to Attacks|Adds 30 to 53 Cold damage to Attacks|Adds 31 to 47 Fire damage to Attacks|18% increased Rarity of Items found|+16% to all Elemental Resistances|13% increased Attack Speed")]
+    [InlineData("Rings", "an attack ring", "Adds 4 to 99 Lightning damage to Attacks|Adds 32 to 50 Cold damage to Attacks|Adds 37 to 60 Fire damage to Attacks|Adds 18 to 42 Physical Damage to Attacks|+15% to all Elemental Resistances")]
+    [InlineData("Rings", "a caster ring", "46% increased Spell Damage|40% increased Cold Damage|Gain 12% of Damage as Extra Cold Damage with Spells|24% increased Cast Speed|+45% to Fire Resistance")]
+    [InlineData("Rings", "a caster ring", "19% increased Rarity of Items found|+215 to maximum Mana|20% increased Cast Speed|18% increased Rarity of Items found|7% increased maximum Mana")]
+    [InlineData("Amulets", "an attack amulet", "+50 to Spirit|36% increased Rarity of Items found|+3 to Level of all Projectile Skills|39% increased Critical Damage Bonus")]
+    [InlineData("Quivers", "a quiver", "40% increased Projectile Speed|Adds 18 to 27 Physical Damage to Attacks|45% increased Damage with Bow Skills|16% increased Attack Speed|+1 to Level of all Projectile Skills|Bow Attacks have +60% Surpassing chance to fire an additional Projectile")]
+    [InlineData("Gloves", "attack gloves", "39% increased Projectile Speed|38% increased Projectile Damage|Adds 25 to 43 Fire damage to Attacks|16% increased Attack Speed|+2 to Level of all Projectile Skills|+66% Surpassing chance to fire an additional Projectile")]
+    [InlineData("Gloves", "ailment gloves", "49% increased Ignite Magnitude|30% increased Magnitude of Ailments you inflict|34% increased Withered Magnitude|60% increased effect of Socketed Augment Items|+58 to maximum Energy Shield")]
+    [InlineData("Body Armours", "a body armour", "151% increased Evasion and Energy Shield|+49 to Evasion Rating, +14 to maximum Energy Shield|+160 to Evasion Rating, +47 to maximum Energy Shield|+27% to Chaos Resistance|Gain Deflection Rating equal to 26% of Evasion Rating")]
+    public void MirrorItemsAreGoodSets(string kind, string plan, string mods)
+    {
+        var all = mods.Split('|').Select(m => new CopiedMod(true, m, 1)).ToList();
+        var fit = PlanFit.Best(kind, all);
+        Assert.Equal((plan, ""), (fit.Plan.Name, string.Join("|", all.Except(fit.Fits).Select(m => m.Text))));
+    }
+
     [Fact]
     public void BonesFollowTheGear()
     {

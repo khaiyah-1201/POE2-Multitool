@@ -11,7 +11,10 @@ public sealed record Want(string Name, Regex Text, int Max = 1, int Tier = 3)
     public bool? IsPrefix { get; init; }
 }
 
-/// <summary>What a good item of some gear looks like: mods that work together, not just high ones.</summary>
+/// <summary>
+/// What a good item of some gear looks like: mods that work together, not just high ones. Set by hand from the items in
+/// TFT's mirror shop (tftrove.com, December 2026). Gear it had none of, such as boots and helmets, is our own judgement.
+/// </summary>
 /// <param name="Key">The mods that make it what it is, most wanted first.</param>
 /// <param name="Also">Mods that go well with those.</param>
 /// <param name="MustHave">Without this one it is not worth wearing.</param>
@@ -26,17 +29,21 @@ public sealed record GearPlan(string Name, Want[] Key, Want[] Also, Want? MustHa
         Attributes = T("attributes", "to (Strength|Dexterity|Intelligence|all Attributes)") with { IsPrefix = false }, Rarity = T("item rarity", "Rarity of Items found", 2),
         Layer = T("deflection or armour against elements", "Deflection Rating|Armour also applies to Elemental") with { IsPrefix = false }, Recharge = T("energy shield recharge", "Energy Shield Recharge") with { IsPrefix = false }, Recoup = T("damage recouped", "Damage taken Recouped") with { IsPrefix = false },
         Move = T("movement speed", @"^\d+% increased Movement Speed", 1, 2) with { IsPrefix = true }, Block = T("block chance", "increased Block chance") with { IsPrefix = true },
-        AddedAttack = T("added attack damage", "Adds .* damage to Attacks", 3) with { IsPrefix = true }, AttackSpeed = T("attack speed", "increased Attack Speed") with { IsPrefix = false }, Accuracy = T("accuracy", "to Accuracy Rating") with { IsPrefix = true },
+        AddedAttack = T("added attack damage", "Adds .* damage to Attacks", 4) with { IsPrefix = true }, AttackSpeed = T("attack speed", "increased Attack Speed") with { IsPrefix = false }, Accuracy = T("accuracy", "to Accuracy Rating") with { IsPrefix = true },
         AttackLevels = T("skill levels", "to Level of all (Melee|Projectile|Attack) Skills") with { IsPrefix = false }, CritChance = T("critical hit chance", "increased Critical Hit Chance(?! for Spells)") with { IsPrefix = false }, CritDamage = T("critical damage", "Critical Damage Bonus") with { IsPrefix = false },
         Penetration = T("elemental penetration", "Penetrates .* Elemental Resist"),
         PhysicalMore = T("increased physical damage", "increased Physical Damage", 2) with { IsPrefix = true }, PhysicalAdded = T("added physical damage", "Adds .* Physical Damage") with { IsPrefix = true }, ElementalAdded = T("added elemental damage", "Adds .* (Fire|Cold|Lightning) Damage", 3) with { IsPrefix = true },
-        ElementalMore = T("elemental damage with attacks", "increased Elemental Damage with Attacks") with { IsPrefix = true }, Extra = T("extra damage", "Gain .* of Damage as Extra", 2) with { IsPrefix = true },
+        ElementalMore = T("elemental damage with attacks", "increased Elemental Damage with Attacks") with { IsPrefix = true }, Extra = T("extra damage", "Gain .* of (Elemental )?Damage as Extra", 2) with { IsPrefix = true },
         SpellLevels = T("spell skill levels", "to Level of all [a-z ]*Spell Skills") with { IsPrefix = true }, SpellDamage = T("spell damage", "(more|increased) Spell Damage", 2) with { IsPrefix = true }, CastSpeed = T("cast speed", "increased Cast Speed") with { IsPrefix = false },
         SpellCrit = T("spell critical chance", "Critical Hit Chance for Spells") with { IsPrefix = false }, SpellCritDamage = T("spell critical damage", "Critical Spell Damage Bonus") with { IsPrefix = false }, ManaRegen = T("mana regeneration", "Mana Regeneration Rate") with { IsPrefix = false },
         OneElement = T("fire, cold, lightning or chaos damage", @"increased (Fire|Cold|Lightning|Chaos) Damage") with { IsPrefix = true }, Leech = T("leech", "Leech") with { IsPrefix = false },
         BowDamage = T("bow damage", "Damage with Bow Skills") with { IsPrefix = true }, Arrows = T("additional projectiles", "additional Projectile|chance to Chain") with { IsPrefix = false }, Pierce = T("projectile speed or pierce", "Projectile Speed|chance to Pierce"),
         MinionLevels = T("minion skill levels", "Level of all Minion Skills") with { IsPrefix = false }, MinionLife = T("minion life", "Minions have .* maximum Life") with { IsPrefix = false }, Allies = T("ally damage", "Allies in your Presence deal", 2) with { IsPrefix = true },
         AllySpeed = T("ally speed or critical hits", "Allies in your Presence have .*(Speed|Critical)", 2) with { IsPrefix = false }, Presence = T("presence area", "Presence Area of Effect") with { IsPrefix = false },
+        Rage = T("rage", "to Maximum Rage") with { IsPrefix = false }, Regen = T("life regeneration for allies", "Presence Regenerate") with { IsPrefix = false },
+        // Rare finds: they fit, but nothing should be aimed at them.
+        Magnitudes = T("stronger modifiers", "Modifier magnitudes"), SpellArrows = T("additional spell projectiles", "Spell Skills to fire"), Ailments = T("ailments or curses", "(Magnitude of .*Ailments|Decay|Withered Magnitude|Ignite Magnitude|Curse Magnitudes)", 4),
+        Sockets = T("stronger socketed items", "effect of Socketed"), Auras = T("aura magnitudes", "Aura Skills have"), ProjectileDamage = T("projectile damage", "increased Projectile Damage"),
         Flasks = T("flasks or charms", "Flask|Charm"), Stun = T("stun threshold", "Stun Threshold") with { IsPrefix = false };
 
     // The same mods sit on the other side on some gear.
@@ -45,18 +52,20 @@ public sealed record GearPlan(string Name, Want[] Key, Want[] Also, Want? MustHa
         RingAttackSpeed = AttackSpeed with { IsPrefix = null }, GloveCritDamage = CritDamage with { IsPrefix = null };
 
     static readonly Want[] Safe = { Resist, Attributes, Rarity, Layer, Recharge, Mana, Stun };
-    static readonly GearPlan Shield = new("a defensive shield", new[] { Armour, Life, Block, MaxResist }, Safe), Caster = new("a caster weapon", new[] { SpellLevels, SpellDamage, Extra, CastSpeed, SpellCrit, SpellCritDamage }, new[] { Mana, ManaRegen });
+    static readonly GearPlan Shield = new("a defensive shield", new[] { Armour, Life, Block, MaxResist }, Safe), Caster = new("a caster weapon", new[] { SpellLevels, SpellDamage, Extra, CastSpeed, SpellCrit, SpellCritDamage }, new[] { Mana, ManaRegen, SpellArrows, Ailments, Magnitudes });
     static readonly GearPlan[] Martial =
     {
-        new("a physical weapon", new[] { PhysicalMore, PhysicalAdded, AttackSpeed, AttackLevels, CritDamage, CritChance }, new[] { Extra, Accuracy, Leech }),
-        new("an elemental weapon", new[] { ElementalAdded, ElementalMore, AttackSpeed, AttackLevels, CritDamage, CritChance }, new[] { Extra, Accuracy })
+        new("a physical weapon", new[] { PhysicalMore, PhysicalAdded, AttackLevels, AttackSpeed, CritChance, CritDamage }, new[] { Extra, Accuracy, Rage, Leech, Ailments, Magnitudes }),
+        new("an elemental weapon", new[] { ElementalAdded, ElementalMore, AttackLevels, AttackSpeed, CritChance, CritDamage }, new[] { Extra, Accuracy, Rage, Ailments, Magnitudes })
     };
+    static readonly GearPlan[] Bows = Martial.Select(p => p with { Key = p.Key.Take(3).Append(Arrows).Concat(p.Key.Skip(3)).ToArray(), Also = p.Also.Where(t => t != Rage).ToArray() }).ToArray();
 
     static readonly Dictionary<string, GearPlan[]> Plans = new()
     {
         ["Gloves"] = new GearPlan[]
         {
-            new("attack gloves", new[] { AddedAttack, AttackSpeed, CritChance, AttackLevels, GloveCritDamage, Penetration }, new[] { Resist, Life, Accuracy, Attributes, Leech }),
+            new("attack gloves", new[] { AddedAttack, AttackSpeed, CritChance, AttackLevels, GloveCritDamage, Penetration }, new[] { Resist, Life, Accuracy, Attributes, Leech, Pierce, ProjectileDamage, Arrows with { IsPrefix = null } }),
+            new("ailment gloves", new[] { Ailments }, new[] { Armour, Life, Resist, Sockets, Attributes }),
             new("defensive gloves", new[] { Armour, Life }, Safe)
         },
         ["Boots"] = new GearPlan[] { new("boots", new[] { Move, Life, Armour }, Safe.Append(Spirit).ToArray(), Move) },
@@ -66,21 +75,21 @@ public sealed record GearPlan(string Name, Want[] Key, Want[] Also, Want? MustHa
         ["Foci"] = new GearPlan[] { new("a caster focus", new[] { SpellLevels, SpellDamage, CastSpeed, SpellCrit, SpellCritDamage, Armour }, new[] { Mana, ManaRegen, Resist, Attributes, Recharge }) },
         ["Rings"] = new GearPlan[]
         {
-            new("an attack ring", new[] { AddedAttack, RingAttackSpeed, Accuracy }, new[] { Resist, Life, Attributes, Leech }),
-            new("a caster ring", new[] { OneElement, CastSpeed, Mana, Armour }, new[] { Resist, Life, Attributes, ManaRegen }),
+            new("an attack ring", new[] { AddedAttack, RingAttackSpeed, Accuracy }, new[] { Resist, Life, Attributes, Rarity, Leech }),
+            new("a caster ring", new[] { CastSpeed, OneElement, SpellDamage with { IsPrefix = null }, Extra with { IsPrefix = null }, Mana with { Max = 2 }, Armour }, new[] { Resist, Life, Rarity, Attributes, ManaRegen }),
             new("a defensive ring", new[] { Life, Resist }, new[] { Armour, Attributes, Rarity, Mana })
         },
         ["Amulets"] = new GearPlan[]
         {
-            new("an attack amulet", new[] { AttackLevels, CritDamage, CritChance }, new[] { Spirit, Life, Resist, Attributes, Accuracy, Armour }),
+            new("an attack amulet", new[] { AttackLevels, CritDamage, CritChance }, new[] { Spirit, Rarity, Life, Resist, Attributes, Accuracy, Armour }),
             new("a caster amulet", new[] { AmuletSpellLevels, CastSpeed, SpellDamage, Mana, Armour }, new[] { Spirit, Life, Resist, Attributes, ManaRegen }),
             new("a minion amulet", new[] { MinionLevels, Spirit }, new[] { Armour, Life, Resist, Attributes, Mana }, MinionLevels),
             new("a defensive amulet", new[] { Life, Armour, Spirit }, new[] { Resist, Attributes, Recoup, Rarity, Mana })
         },
         ["Belts"] = new GearPlan[] { new("a belt", new[] { Life, Resist }, new[] { Armour, Attributes, Stun, Flasks, Mana }) },
         ["Quivers"] = new GearPlan[] { new("a quiver", new[] { AddedAttack, AttackLevels, BowDamage, AttackSpeed, CritDamage, CritChance, Arrows }, new[] { Accuracy, Pierce, Attributes }) },
-        ["Sceptres"] = new GearPlan[] { new("a sceptre", new[] { Spirit, SceptreMinionLevels, Allies, AllySpeed }, new[] { MinionLife, Mana, ManaRegen, Presence }) },
-        ["Wands"] = new[] { Caster }, ["Staves"] = new[] { Caster }
+        ["Sceptres"] = new GearPlan[] { new("a sceptre", new[] { Spirit, SceptreMinionLevels, Allies, AllySpeed }, new[] { MinionLife, Regen, Auras, Mana, ManaRegen, Presence }) },
+        ["Bows"] = Bows, ["Wands"] = new[] { Caster }, ["Staves"] = new[] { Caster }
     };
 
     /// <summary>What an item of this class can become. Everything not listed is a weapon to hit or shoot with.</summary>
