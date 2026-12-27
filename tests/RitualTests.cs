@@ -179,6 +179,14 @@ public class RitualTests
         Assert.Equal(new[] { ("Focus", 4, 1) }, spots.Select(s => (s.Item?.Name ?? "?", s.Column, s.Row)));
     }
 
+    [Theory]
+    [InlineData(0.971, 0.0243, true)] // Omen of Sinistral Erasure, greyed out, on a real picture
+    [InlineData(0.93, 0.0243, false)]
+    [InlineData(0.971, 0.014, false)]
+    [InlineData(0.85, 0.03, true)]
+    [InlineData(0.79, 0.5, false)]
+    public void ACloseLookalikeNeedsAStrongMatch(double score, double lead, bool sure) => Assert.Equal(sure, RitualScanner.IsSure(score, lead));
+
     [Fact]
     public void OtherGridsAreNotTheRitualWindow()
     {

@@ -36,6 +36,11 @@ public sealed class RitualScanner
     // Pixels per cell when comparing pictures.
     const int Size = 28;
     const double MinScore = 0.80, MinLead = 0.025;
+    // Greyed out, omens with the same drawing are hard to tell apart, so a near perfect match may lead by less.
+    const double StrongScore = 0.95, StrongLead = 0.015;
+
+    /// <summary>Whether a match is good enough to name the item. The lead is over the next best item.</summary>
+    public static bool IsSure(double score, double lead) => score >= MinScore && lead >= (score >= StrongScore ? StrongLead : MinLead);
 
     // Items carried over from an earlier Ritual get a badge and usually a frame. Those out of reach turn
     // grey and dim, but some items are dark by themselves, so without a frame a dim one could be either.
@@ -190,7 +195,7 @@ public sealed class RitualScanner
             var found = cells.AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Clamp(Environment.ProcessorCount / 2, 1, 4))
                 .SelectMany(x => Candidates(small, w, filled, x.c, x.r, shapeOnly, sockets)).ToList();
             foreach (var f in found) best[(f.C, f.R)] = Math.Max(best.GetValueOrDefault((f.C, f.R)), f.Score);
-            foreach (var f in found.Where(f => f.Score >= MinScore && f.Lead >= MinLead).OrderByDescending(f => f.Score))
+            foreach (var f in found.Where(f => IsSure(f.Score, f.Lead)).OrderByDescending(f => f.Score))
             {
                 if (!Free(filled, f.C, f.R, f.T.W, f.T.H)) continue;
                 for (var r = 0; r < f.T.H; r++) for (var c = 0; c < f.T.W; c++) filled[f.C + c, f.R + r] = false;
