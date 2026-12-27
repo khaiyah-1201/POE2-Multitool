@@ -92,6 +92,7 @@ sealed class CraftPopup : Form
 
         var (word, ink) = advice.Verdict switch
         {
+            CraftVerdict.Done => ("Finished set", Theme.Good),
             CraftVerdict.Craft => ("Craft it", Theme.Good),
             CraftVerdict.Maybe => ("Maybe", Theme.Accent),
             _ => ("Skip", Theme.Bad)

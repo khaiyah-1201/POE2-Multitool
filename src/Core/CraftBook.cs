@@ -51,6 +51,10 @@ public sealed class CraftBook
                 foreach (var item in r.Items ?? Array.Empty<string>()) ranks.TryAdd(item, char.ToUpperInvariant(m.Groups[1].Value[0]));
     }
 
+    /// <summary>What the base defends with: "str" armour, "dex" evasion, "int" energy shield, or a mix such as "dex_int". Empty for other gear.</summary>
+    public string Defences(string item) => bases.GetValueOrDefault(item)?.Select(t => Defence.Match(t)).FirstOrDefault(m => m.Success)?.Groups[1].Value ?? "";
+    static readonly Regex Defence = new("^((?:str|dex|int)(?:_(?:dex|int))*)_armour$");
+
     public bool Knows(string item) => bases.ContainsKey(item);
 
     /// <summary>A, B or C. Null when the filter does not rank it.</summary>

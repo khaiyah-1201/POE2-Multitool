@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Poe2Multitool;
 
-public enum CraftVerdict { Craft, Maybe, Skip }
+public enum CraftVerdict { Done, Craft, Maybe, Skip }
 
 /// <summary>
 /// Whether an item is worth crafting on, why, and what to use on it next. It goes by how well its mods work together
@@ -39,7 +39,7 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
         if (item.Rarity != "Normal" && item.Mods.Count == 0) return new(CraftVerdict.Maybe, new() { "The game left out the mod tiers. Try Ctrl+Alt+C." }, "", "");
 
         var reasons = new List<string>();
-        var fit = PlanFit.Best(item.Class, item.Mods);
+        var fit = PlanFit.Best(item.Class, item.Mods, book.Defences(item.Base));
         int all = item.Mods.Count, good = fit.Fits.Count, prefixes = 0, suffixes = 0;
         if (item.Rarity != "Normal")
         {
@@ -52,8 +52,10 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
             (prefixes, suffixes) = (Open(true), Open(false));
             reasons.Add(fit.Keys == 0 ? "Its mods don't make a useful set yet" : $"Best as {fit.Plan.Name}: {string.Join(", ", fit.Has())}");
             if (fit.Weak.Count > 0) reasons.Add($"{Count(fit.Weak.Count, "mod")} of the right kind, but too low a tier");
+            // A high tier that does nothing for the rest is easy to mistake for a good mod.
+            if (fit.Keys > 0 && item.Mods.FirstOrDefault(m => m.Tier <= 2 && !fit.Fits.Contains(m)) is { } odd) reasons.Add($"High tier, but not part of the set: {odd.Text}");
             if (!fit.Usable) reasons.Add($"It needs {fit.Plan.MustHave!.Name}");
-            else if (fit.Keys > 0 && fit.Wishes.Take(3).Select(t => t.Name).ToList() is { Count: > 0 } wants) reasons.Add("Would go well with: " + string.Join(", ", wants));
+            else if (fit.Keys > 0 && (good < all || prefixes + suffixes > 0) && fit.Wishes.Take(3).Select(t => t.Name).ToList() is { Count: > 0 } wants) reasons.Add("Would go well with: " + string.Join(", ", wants));
             reasons.Add(prefixes + suffixes == 0 ? "No open slots left" : "Open: " + string.Join(" and ", new[] { (prefixes, "prefix"), (suffixes, "suffix") }.Where(s => s.Item1 > 0).Select(s => Count(s.Item1, s.Item2))));
         }
 
@@ -145,7 +147,7 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
             return Say(v, CraftWay.Bone(item.Class, item.Level), "Adds a desecrated mod to an open slot. You choose it from 3 at the Well of Souls.", "Exalted Orb: " + exalted,
                 Aim("Necromancy") is { Length: > 0 } side ? side : "Omen of Abyssal Echoes: you can reroll the 3 choices once.");
         }
-        if (good == all) return Say(maybe, "Divine Orb", "Every mod already fits. This only rerolls their numbers.");
+        if (good == all) return Say(fit.Keys >= 3 ? CraftVerdict.Done : maybe, "Divine Orb", "Every mod already fits. This only rerolls their numbers.");
         var left = good >= 3 ? maybe : no;
         if (spoiled) return Clean(left);
         if (swap is { } full6) return Say(fit.Keys >= 2 && good >= 4 && full6.Bad * 2 >= full6.Of && height >= 0 ? yes : left, full6.Way.Name, swapText, omen: swapOmen);
