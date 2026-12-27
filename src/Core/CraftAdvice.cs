@@ -27,6 +27,19 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
     /// <summary>Null when it is not gear that can be crafted.</summary>
     public static CraftAdvice? For(CopiedItem item, CraftBook book)
     {
+        var advice = Judge(item, book);
+        if (advice is null) return null;
+        // These add a mod that can't be chosen freely. Say so beforehand when a useless one would end it.
+        var after = advice.Use switch { "Orb of Augmentation" => "Magic", "Regal Orb" or "Exalted Orb" => "Rare", var bone when bone.EndsWith("bone") || bone.EndsWith(" Rib") => "Rare", _ => "" };
+        if (after == "") return advice;
+        var room = after == "Magic" ? 1 : 3;
+        var spoils = new[] { true, false }.Where(side => item.Mods.Count(m => m.IsPrefix == side) < room)
+            .Any(side => Judge(item with { Rarity = after, Mods = item.Mods.Append(new(side, "15% increased Light Radius", 9)).ToList() }, book)?.Verdict == CraftVerdict.Skip);
+        return spoils ? advice with { Next = advice.Next + " If that one doesn't fit, stop there." } : advice;
+    }
+
+    static CraftAdvice? Judge(CopiedItem item, CraftBook book)
+    {
         if (item.Class == "Jewels" && item.Rarity != "Unique") return new(CraftVerdict.Maybe, new() { "Jewel mods have no tiers, so it can't be judged from its text." }, "", "");
         if (!book.Knows(item.Base)) return null;
         bool Is(string state) => item.Lines.Contains(state);
@@ -52,6 +65,7 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
             (prefixes, suffixes) = (Open(true), Open(false));
             reasons.Add(fit.Keys == 0 ? "Its mods don't make a useful set yet" : $"Best as {fit.Plan.Name}: {string.Join(", ", fit.Has())}");
             if (fit.Weak.Count > 0) reasons.Add($"{Count(fit.Weak.Count, "mod")} of the right kind, but too low a tier");
+            if (fit.Weak.Any(m => m.Made == "Crafted")) reasons.Add("The essence gave a low tier. The Greater one gives a better mod");
             // A high tier that does nothing for the rest is easy to mistake for a good mod.
             if (fit.Keys > 0 && item.Mods.FirstOrDefault(m => m.Tier <= 2 && !fit.Fits.Contains(m)) is { } odd) reasons.Add($"High tier, but not part of the set: {odd.Text}");
             if (!fit.Usable) reasons.Add($"It needs {fit.Plan.MustHave!.Name}");
@@ -99,7 +113,9 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
             case "Normal":
                 return Say(height < 0 || worth == 0 ? no : worth >= 2 && height > 0 ? yes : maybe, "Orb of Transmutation", "Makes it magic with 1 mod. Then an Orb of Augmentation adds a second.");
             case "Magic":
-                var essence = good > 0 ? Way(false, _ => true) : null;
+                // Its mod can make the item best as something else, where the mods it has no longer count.
+                bool Lasts(CraftWay w) => Judge(item with { Rarity = "Rare", Mods = item.Mods.Append(w.Given()).ToList() }, book)?.Verdict != no;
+                var essence = good > 0 ? Way(false, Lasts) : null;
                 var sure = essence is null ? "" : $"Makes it rare, keeps its mods and always adds {essence.Mod}.";
                 if (open > 0)
                     return Say(good > 0 ? height > 0 && worth > 0 && fit.Keys > 0 ? yes : maybe : height >= 0 && worth > 0 ? maybe : no, "Orb of Augmentation", "Adds a mod to the open slot.", essence is null ? "" : $"{essence.Name}: {char.ToLower(sure[0])}{sure[1..]}");
@@ -132,7 +148,7 @@ public sealed record CraftAdvice(CraftVerdict Verdict, List<string> Reasons, str
         var swap = Swap();
         var (swapText, swapOmen) = swap is { } s ? ($"Swaps a mod for {s.Way.Mod}.", $"Omen of {Side(s.Prefix)} Crystallisation: {Only(s.Prefix, s.Bad, s.Of)}") : ("", "");
         var spoiled = item.Mods.Any(m => m.Made == "Desecrated" && !fit.Fits.Contains(m));
-        CraftAdvice Clean(CraftVerdict v) => Say(v, "Orb of Annulment", "Only with the omen: it takes off the desecrated mod, which doesn't fit. Then you can desecrate it again.", omen: "Omen of Light: it only removes the desecrated mod.");
+        CraftAdvice Clean(CraftVerdict v) => Say(Judge(item with { Mods = item.Mods.Where(m => m.Made != "Desecrated").ToList() }, book)?.Verdict == no ? no : v, "Orb of Annulment", "Only with the omen: it takes off the desecrated mod, which doesn't fit. Then you can desecrate it again.", omen: "Omen of Light: it only removes the desecrated mod.");
 
         if (open > 0)
         {

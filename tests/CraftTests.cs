@@ -218,6 +218,60 @@ public class CraftTests
         Assert.Equal((plan, all[^1].Text), (fit.Plan.Name, string.Join("|", all.Except(fit.Fits).Select(m => m.Text))));
     }
 
+    /// <summary>The highest number of a range such as "35-44", or the lowest.</summary>
+    static string Rolled(string mod, bool high) => System.Text.RegularExpressions.Regex.Replace(mod, @"(\d+)-(\d+)", high ? "$2" : "$1");
+
+    /// <summary>Following the popup must never lead to Skip when the step always gives the same mod.</summary>
+    [Fact]
+    public void AnEssenceItSuggestsNeverEndsInSkip()
+    {
+        var book = Book(Filter);
+        int followed = 0;
+        foreach (var kind in CraftWay.All.SelectMany(w => w.Classes).Distinct())
+            foreach (var has in CraftWay.All.Where(w => w.Classes.Contains(kind)))
+                foreach (var second in new[] { null, new CopiedMod(!has.IsPrefix, "15% increased Light Radius", 1) })
+                    foreach (var level in new[] { 20, 82 })
+                        foreach (var item in new[] { "Prismatic Ring", "Silk Robe", "Iron Plate", "Mixed Coat" })
+                        {
+                            var mods = new List<CopiedMod> { new(has.IsPrefix, Rolled(has.Mod, true), 1) };
+                            if (second is not null) mods.Add(second);
+                            var magic = new CopiedItem(kind, "Magic", item, item, level) { Mods = mods };
+                            var advice = CraftAdvice.For(magic, book)!;
+                            foreach (var name in new[] { advice.Use, advice.Or.Split(':')[0] }.Where(n => n.StartsWith("Greater Essence")))
+                            {
+                                // The table can have the same essence twice for one kind of gear only if the mods differ.
+                                var way = CraftWay.All.Single(w => w.Name == name && w.Classes.Contains(kind));
+                                var given = new CopiedMod(way.IsPrefix, Rolled(way.Mod, false), 6, "Crafted");
+                                var rare = CraftAdvice.For(magic with { Rarity = "Rare", Mods = mods.Append(given).ToList() }, book)!;
+                                Assert.True(rare.Verdict != CraftVerdict.Skip, $"{kind} with {mods[0].Text}: {name} ends in Skip. {string.Join("; ", rare.Reasons)}");
+                                Assert.Contains(given, rare.Fits);
+                                followed++;
+                            }
+                        }
+        Assert.True(followed > 300, $"Only {followed} followed");
+    }
+
+    [Fact]
+    public void ALesserEssenceIsNamedAsTheReason()
+    {
+        CraftAdvice Bow(string fire, string made) => CraftAdvice.For(new CopiedItem("Bows", "Rare", "Plain Bow", "Plain Bow", 82)
+            { Mods = new() { new(true, "Adds 45 to 70 Cold Damage", 1), new(false, "15% increased Light Radius", 1), new(true, fire, 4, made) } }, Book(Filter.Replace("\"Prismatic Ring\"", "\"Plain Bow\"")))!;
+        var greater = Bow("Adds 35 to 56 Fire Damage", "Crafted");
+        Assert.NotEqual(CraftVerdict.Skip, greater.Verdict);
+        var lesser = Bow("Adds 10 to 20 Fire Damage", "Crafted");
+        Assert.Equal(CraftVerdict.Skip, lesser.Verdict);
+        Assert.Contains("The essence gave a low tier. The Greater one gives a better mod", lesser.Reasons);
+        // The same mod found on the item is judged by its tier.
+        Assert.Equal(CraftVerdict.Skip, Bow("Adds 35 to 56 Fire Damage", "").Verdict);
+    }
+
+    [Fact]
+    public void SaysWhenAGambleCanEndIt()
+    {
+        Assert.EndsWith("If that one doesn't fit, stop there.", For("Rare", "Sapphire Ring", 82, "life:1 light:1")!.Next);
+        Assert.DoesNotContain("stop there", For("Rare", "Sapphire Ring", 82, "life:1 fr:2 cr:2")!.Next);
+    }
+
     [Fact]
     public void BonesFollowTheGear()
     {

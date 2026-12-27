@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace Poe2Multitool;
 
 /// <summary>An essence or alloy, and the mod it is sure to give on some gear.</summary>
@@ -46,6 +49,20 @@ public sealed record CraftWay(string Name, bool Swaps, bool IsPrefix, string Mod
         Swap("Celestial Alloy", true, "+142-188 to maximum Mana and +1 to Level of all Spell Skills", "Staves", "Wands"),
         Swap("Transcendent Alloy", false, "39-47% increased Cast Speed and 11-16% of Elemental Damage as Extra Cold Damage", "Staves"), Swap("Transcendent Alloy", false, "26-31% increased Cast Speed and 7-11% of Elemental Damage as Extra Cold Damage", "Foci", "Wands")
     };
+
+    static readonly Regex Amount = new(@"\d+(?:\.\d+)?(?:-(\d+(?:\.\d+)?))?");
+    static string Shape(string mod) => Amount.Replace(mod, "#").Replace("+", "").ToLowerInvariant();
+    static double[] Least(string mod) => Amount.Matches(mod).Select(m => double.Parse(m.Value.Split('-')[0], CultureInfo.InvariantCulture)).ToArray();
+
+    /// <summary>The mod as it would look on the item, with the lowest numbers it can have.</summary>
+    public CopiedMod Given() => new(IsPrefix, Amount.Replace(Mod, m => m.Value.Split('-')[0]), null, "Crafted");
+
+    /// <summary>
+    /// Whether an essence or alloy put this mod on the item, at least as good as the ones above give it. Some of those are
+    /// only tier 4 to 6, but it would make no sense to suggest one and then call its mod too low.
+    /// </summary>
+    public static bool Gave(string itemClass, CopiedMod mod) => mod.Made == "Crafted" && All.Any(w => w.Classes.Contains(itemClass) && w.IsPrefix == mod.IsPrefix &&
+        Shape(w.Mod) == Shape(mod.Text) && Least(mod.Text).Zip(Least(w.Mod)).All(n => n.First >= n.Second));
 
     /// <summary>The bone that desecrates this gear. Gnawed ones stop at item level 64.</summary>
     public static string Bone(string itemClass, int? level) => (level <= 64 ? "Gnawed " : "Preserved ") +

@@ -132,13 +132,13 @@ public sealed class PlanFit
     public int Keys { get; }
     readonly Dictionary<Want, int> used = new();
 
-    public PlanFit(GearPlan plan, IReadOnlyList<CopiedMod> mods)
+    public PlanFit(GearPlan plan, IReadOnlyList<CopiedMod> mods, string itemClass = "")
     {
         Plan = plan;
         foreach (var m in mods.OrderBy(m => m.Tier ?? 0))
         {
             if (plan.Key.Concat(plan.Also).FirstOrDefault(t => t.Text.IsMatch(m.Text) && Room(t) > 0) is not { } want) continue;
-            if (m.Tier > want.Tier) { Weak.Add(m); continue; }
+            if (m.Tier > want.Tier && !CraftWay.Gave(itemClass, m)) { Weak.Add(m); continue; }
             used[want] = used.GetValueOrDefault(want) + 1;
             Fits.Add(m);
             if (plan.Key.Contains(want)) Keys++;
@@ -156,5 +156,5 @@ public sealed class PlanFit
     public IEnumerable<Want> Wishes => Missing.Where(t => t.Max > 2 || !Has(t));
     double Score => Keys * 2 + (Fits.Count - Keys) + Weak.Count * 0.5 - (Usable ? 0 : 1);
 
-    public static PlanFit Best(string itemClass, IReadOnlyList<CopiedMod> mods, string defences = "") => GearPlan.For(itemClass, defences).Select(p => new PlanFit(p, mods)).MaxBy(f => f.Score)!;
+    public static PlanFit Best(string itemClass, IReadOnlyList<CopiedMod> mods, string defences = "") => GearPlan.For(itemClass, defences).Select(p => new PlanFit(p, mods, itemClass)).MaxBy(f => f.Score)!;
 }
