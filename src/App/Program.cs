@@ -51,7 +51,7 @@ static class Program
     {
         using var key = Registry.CurrentUser.OpenSubKey(MainForm.RunKey, writable: true);
         if (key?.GetValue("Poe2FilterUpdater") is null) return;
-        key.SetValue(MainForm.AppName, $"\"{Application.ExecutablePath}\" --tray");
+        key.SetValue(MainForm.AppName, MainForm.StartupCommand);
         key.DeleteValue("Poe2FilterUpdater");
     }
 }

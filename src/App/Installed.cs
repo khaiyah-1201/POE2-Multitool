@@ -21,12 +21,12 @@ static class Installed
     public static bool ReplacedOlder()
     {
         if (!Released) return false;
+        TakeOverFromBuilt();
         var running = Process.GetProcessesByName("POE2-Multitool").Concat(Process.GetProcessesByName("Poe2FilterUpdater"))
             .Where(p => p.Id != Environment.ProcessId).Select(p => (Process: p, File: FileOf(p))).FirstOrDefault(x => Older(x.File));
         var file = running.File ?? (Older(StartupFile()) ? StartupFile() : null);
         if (file is null) return false;
-        if (MessageBox.Show($"You already have an older version here:\n{file}\n\nUpdate it to version {AppUpdate.Name(Version)}? Your settings are kept.",
-            MainForm.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+        if (!Ask($"You already have an older version here:\n{file}\n\nUpdate it to version {AppUpdate.Name(Version)}? Your settings are kept.")) return false;
         try
         {
             if (running.Process is { } p)
@@ -45,6 +45,38 @@ static class Installed
             return false;
         }
     }
+
+    /// <summary>
+    /// A copy built from the source is many files, so it can't be swapped, and it never finds updates. If one is running or
+    /// starts with Windows, offers to close it and use this copy from now on.
+    /// </summary>
+    static void TakeOverFromBuilt()
+    {
+        bool Built(string? file) => file is not null && File.Exists(file) && !file.Equals(Path, StringComparison.OrdinalIgnoreCase) && !OneFile(file);
+        var running = Process.GetProcessesByName("POE2-Multitool").Where(p => p.Id != Environment.ProcessId && Built(FileOf(p))).ToList();
+        var starts = Built(StartupFile());
+        if (running.Count == 0 && !starts) return;
+        var file = running.Count > 0 ? FileOf(running[0]) : StartupFile();
+        if (!Ask($"Another copy {(running.Count > 0 ? "is running" : "starts with Windows")}, which was built from the source and can't update itself:\n{file}\n\n" +
+            $"Use this one, version {AppUpdate.Name(Version)}, from now on? Your settings are kept. This file then has to stay where it is:\n{Path}")) return;
+        try
+        {
+            foreach (var p in running)
+            {
+                p.Kill();
+                p.WaitForExit(10_000);
+            }
+            if (starts)
+            {
+                using var key = Registry.CurrentUser.CreateSubKey(MainForm.RunKey);
+                key.SetValue(MainForm.AppName, MainForm.StartupCommand);
+            }
+            Log.Add($"Version {AppUpdate.Name(Version)} took over from {file}");
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or UnauthorizedAccessException) { Log.Add("Could not take over from the other copy: " + e.Message); }
+    }
+
+    static bool Ask(string question) => MessageBox.Show(question, MainForm.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
 
     public static void Restart(string file, bool hidden = false) =>
         Process.Start(new ProcessStartInfo(file) { UseShellExecute = false, ArgumentList = { "--updated" }, WorkingDirectory = System.IO.Path.GetDirectoryName(file)! }.With(hidden));

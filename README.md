@@ -28,7 +28,7 @@ Closing the window keeps the app running next to the clock. Right-click its icon
 
 Once a day the app asks GitHub whether there is a newer release. If so, **Get version ...** appears in the sidebar and updates
 the app in place: it downloads the release, checks it against GitHub's checksum, swaps the file and starts again. If you open a newer
-download while an older copy is running or starts with Windows, it offers to update that copy instead. A copy built from the source does neither.
+download while an older copy is running or starts with Windows, it offers to update that copy instead. A copy built from the source never updates itself, so there it offers to take over.
 
 Settings and the log are in `Documents\POE2-Multitool`.
 

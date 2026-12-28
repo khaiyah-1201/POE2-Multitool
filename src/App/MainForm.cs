@@ -7,6 +7,7 @@ sealed class MainForm : Form
 {
     public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string AppName = "POE2-Multitool";
+    public static string StartupCommand => $"\"{Application.ExecutablePath}\" --tray";
     const string AutoLeague = "Current league (automatic)";
     const string RaresFromFilter = "Same as my filter";
 
@@ -224,14 +225,16 @@ sealed class MainForm : Form
     NewVersion? found;
     DateTime lookedAt;
 
-    /// <summary>Once a day, asks GitHub whether there is a newer release.</summary>
+    /// <summary>Once a day, asks GitHub whether there is a newer release. After a failure, again at the next price update.</summary>
     async Task LookForNewVersion()
     {
-        if (!Installed.Released || found is not null || DateTime.UtcNow - lookedAt < TimeSpan.FromDays(1)) return;
-        lookedAt = DateTime.UtcNow;
+        if (!Installed.Released || DateTime.UtcNow - lookedAt < TimeSpan.FromDays(1)) return;
         try
         {
-            if ((found = await releases.Check(Installed.Version)) is null) return;
+            var latest = await releases.Check(Installed.Version);
+            lookedAt = DateTime.UtcNow;
+            if (latest is null || latest == found) return;
+            found = latest;
             newVersion.Text = $"Get version {found.Name}";
             newVersionPlace.Visible = true;
             tray.ShowBalloonTip(6000, Text, $"Version {found.Name} is out. Open the app and press \"{newVersion.Text}\".", ToolTipIcon.Info);
@@ -377,7 +380,7 @@ sealed class MainForm : Form
     void SetStartup()
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (startup.Checked) key.SetValue(AppName, $"\"{Application.ExecutablePath}\" --tray");
+        if (startup.Checked) key.SetValue(AppName, StartupCommand);
         else key.DeleteValue(AppName, throwOnMissingValue: false);
     }
 
