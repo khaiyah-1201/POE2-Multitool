@@ -26,7 +26,8 @@ public sealed class Updater
     }
 
     /// <summary>Scans prices and rewrites the filter. Any failure throws before the existing filter is touched.</summary>
-    public async Task<UpdateResult> Run(Settings s, IProgress<string>? progress = null, CancellationToken ct = default)
+    /// <param name="prices">An earlier result whose prices to use again, so that a change to the filter needs no downloads.</param>
+    public async Task<UpdateResult> Run(Settings s, IProgress<string>? progress = null, CancellationToken ct = default, UpdateResult? prices = null)
     {
         if (!Directory.Exists(outputFolder))
             throw new InvalidOperationException($"Path of Exile 2 folder not found: {outputFolder}");
@@ -38,19 +39,14 @@ public sealed class Updater
 
         var baseText = await LeveledFilter(s, progress, ct);
 
-        progress?.Report("Reading leagues...");
-        var leagues = await client.Leagues(ct);
-        var league = s.League == ""
-            ? leagues.FirstOrDefault(l => l.IsCurrent && !l.Name.StartsWith("HC ")) ?? throw new InvalidOperationException("No current league found.")
-            : leagues.FirstOrDefault(l => l.Name == s.League) ?? throw new InvalidOperationException($"League not found: {s.League}");
-
+        var league = prices?.League ?? await League(s, progress, ct);
         progress?.Report("Reading item names...");
         var pictures = await KnownItems(ct);
         var known = pictures.Keys.ToHashSet();
-        var items = await client.Prices(league.Name, pictures, progress, ct);
-        if (!items.Any(i => i.Price > 0)) throw new InvalidOperationException($"No prices yet for {league.Name}.");
+        var items = prices?.Items ?? await client.Prices(league, pictures, progress, ct);
+        if (!items.Any(i => i.Price > 0)) throw new InvalidOperationException($"No prices yet for {league}.");
 
-        var divine = items.FirstOrDefault(i => i.BaseType == "Divine Orb" && i.Price > 0)?.Price ?? throw new InvalidOperationException($"No Divine Orb price yet for {league.Name}.");
+        var divine = items.FirstOrDefault(i => i.BaseType == "Divine Orb" && i.Price > 0)?.Price ?? throw new InvalidOperationException($"No Divine Orb price yet for {league}.");
         var skipped = items.Where(i => i.Price > 0 && !known.Contains(i.BaseType) && !i.BaseType.StartsWith("Uncut ")).Select(i => i.BaseType).Distinct().ToList();
 
         var rules = FilterEditor.Read(baseText);
@@ -60,9 +56,18 @@ public sealed class Updater
         var body = FilterWriter.Write(FilterEditor.Apply(baseText, edits, known), FilterEditor.OwnRules(s.OwnRules, s.Rules, known) + AutoTiers.HiddenRules(s.ItemTiers, known) + AutoTiers.GemRules(rules, s, items, coins));
         var changed = !File.Exists(output) || Body(await File.ReadAllTextAsync(output, ct)) != body;
         if (changed)
-            AtomicFile.Write(output, $"{FilterWriter.Marker}\n# League: {league.Name}. Updated {DateTime.Now:yyyy-MM-dd HH:mm}. Prices: poe.ninja\n" + body);
+            AtomicFile.Write(output, $"{FilterWriter.Marker}\n# League: {league}. Updated {DateTime.Now:yyyy-MM-dd HH:mm}. Prices: poe.ninja\n" + body);
 
-        return new(league.Name, divine, items, placed, output, changed, TierChanges(league.Name, placed), skipped);
+        return new(league, divine, items, placed, output, changed, TierChanges(league, placed), skipped);
+    }
+
+    async Task<string> League(Settings s, IProgress<string>? progress, CancellationToken ct)
+    {
+        progress?.Report("Reading leagues...");
+        var leagues = await client.Leagues(ct);
+        return (s.League == ""
+            ? leagues.FirstOrDefault(l => l.IsCurrent && !l.Name.StartsWith("HC ")) ?? throw new InvalidOperationException("No current league found.")
+            : leagues.FirstOrDefault(l => l.Name == s.League) ?? throw new InvalidOperationException($"League not found: {s.League}")).Name;
     }
 
     /// <summary>The filter to build on at the chosen rare strictness, which is what the user edits.</summary>

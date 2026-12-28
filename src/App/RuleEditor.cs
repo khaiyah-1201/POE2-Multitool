@@ -14,8 +14,9 @@ sealed class RuleEditor : Panel
     readonly ItemArt art;
     string loadedFor = "";
 
+    /// <param name="changed">Called after each change, which is saved by then.</param>
     /// <param name="last">The latest prices, to sort items by.</param>
-    public RuleEditor(Settings settings, IconStore icons, Func<Task<(string, Dictionary<string, string>)>> load, Action<string> say, Func<UpdateResult?> last)
+    public RuleEditor(Settings settings, IconStore icons, Func<Task<(string, Dictionary<string, string>)>> load, Action changed, Func<UpdateResult?> last)
     {
         (this.settings, this.load) = (settings, load);
         art = new ItemArt(icons);
@@ -49,7 +50,7 @@ sealed class RuleEditor : Panel
         {
             settings.Save();
             ShowState();
-            say("Your changes are saved. Press Update now to write them to the filter.");
+            changed();
         };
         resetAll.Click += (_, _) =>
         {

@@ -85,6 +85,21 @@ public class FilterTests
     }
 
     [Fact]
+    public async Task AChangeIsWrittenWithThePricesItAlreadyHas()
+    {
+        var (updater, fake, dir) = Setup();
+        var first = await updater.Run(S);
+        var s = new Settings { BaseFilter = "" };
+        s.Rules["uniques t1"] = new() { Look = new(40, "0 0 0 255", "0 0 0 255", "243 65 225 255", null, null, null) };
+        fake.Fail = true; // No new prices may be needed.
+        var second = await Later(fake, dir).Run(s, prices: first);
+        Assert.True(second.Changed);
+        Assert.Equal((first.League, first.DivinePrice), (second.League, second.DivinePrice));
+        Assert.Contains("SetBackgroundColor 243 65 225 255", File.ReadAllText(second.OutputPath));
+        Assert.False((await Later(fake, dir).Run(s, prices: second)).Changed);
+    }
+
+    [Fact]
     public async Task WritesOnceThenOnlyWhenPricesMoveTiers()
     {
         var (updater, fake, dir) = Setup();

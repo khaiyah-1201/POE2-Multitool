@@ -13,7 +13,7 @@ result to your POE2 folder as `MarketFilter.filter`. Everything it has no price 
    [latest release](https://github.com/khaiyah-1201/POE2-Multitool/releases/latest), unzip it and
    run `POE2-Multitool.exe`. Nothing else needs installing. The app is not signed, so Windows may
    warn that the publisher is unknown.
-2. Choose your league and the filter to build on, then press **Update now**.
+2. Choose your league and the filter to build on, then press **Update now**. Later changes, also in the **Editor**, are written to the filter by themselves.
 3. In game, open Options > Game > Item Filter and select **MarketFilter**.
 4. After later updates press the reload button there. The game does not reload filters by itself,
    and tools are not allowed to press it for you.

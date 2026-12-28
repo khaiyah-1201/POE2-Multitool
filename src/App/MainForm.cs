@@ -49,6 +49,9 @@ sealed class MainForm : Form
     bool loading = true, busy, quitting;
     UpdateResult? last;
     DateTime checkedAt;
+    string pricedLeague = "";
+    // Writes changes shortly after the last one, so that dragging a slider does not write the filter fifty times.
+    readonly System.Windows.Forms.Timer writeSoon = new() { Interval = 1500 };
 
     public MainForm(bool startHidden, bool updated = false)
     {
@@ -57,8 +60,8 @@ sealed class MainForm : Form
         {
             var u = new Updater(client);
             return (await u.LeveledFilter(settings), await u.KnownItems());
-        }, text => { if (!busy) status.Text = text; },
-            () => last);
+        }, WriteSoon, () => last);
+        writeSoon.Tick += async (_, _) => await WriteChanges();
         Text = "POE2-Multitool";
         Theme.Apply(this);
         ClientSize = new Size(Theme.Px(1160), Theme.Px(740));
@@ -274,7 +277,7 @@ sealed class MainForm : Form
         settings.IntervalMinutes = (int)interval.Value;
         timer.Interval = settings.IntervalMinutes * 60_000;
         settings.Save();
-        status.Text = "Settings saved. Press Update now to apply them.";
+        WriteSoon();
     }
 
     void RitualChanged()
@@ -394,14 +397,46 @@ sealed class MainForm : Form
         catch (Exception e) { Log.Add("Could not list leagues: " + e.Message); }
     }
 
-    async Task RunUpdate()
+    void WriteSoon()
     {
-        if (busy) return;
+        writeSoon.Stop();
+        writeSoon.Start();
+        if (!busy) status.Text = "Saving your changes...";
+    }
+
+    /// <summary>Writes the user's changes to the filter with the prices it already has.</summary>
+    async Task WriteChanges()
+    {
+        if (busy) return; // The timer goes on and tries again.
+        writeSoon.Stop();
+        if (last is null || settings.League != pricedLeague) { await RunUpdate(); return; }
         busy = true;
         update.Enabled = false;
         try
         {
+            last = await new Updater(client).Run(settings, prices: last);
+            if (last.Changed) Log.Add("Changes written to the filter");
+            status.Text = $"Your changes are in {settings.OutputName}. To see them in game: Options > Game > Item Filter, then press reload.";
+        }
+        catch (Exception e)
+        {
+            Log.Add("FAILED: " + e.Message);
+            status.Text = "Your changes are saved, but the filter could not be written. " + e.Message;
+        }
+        finally { busy = false; update.Enabled = true; }
+    }
+
+    async Task RunUpdate()
+    {
+        if (busy) return;
+        writeSoon.Stop();
+        busy = true;
+        update.Enabled = false;
+        try
+        {
+            var league = settings.League;
             last = await new Updater(client).Run(settings, new Progress<string>(t => { if (busy) status.Text = t; }));
+            pricedLeague = league;
             popup.SetCosts(new(last.Items, last.Coins));
             Log.Add(Log.Describe(last));
             checkedAt = DateTime.Now;
@@ -611,7 +646,7 @@ sealed class MainForm : Form
         settings.Save();
         ShowTiers();
         editor.PricesChanged();
-        if (!busy) status.Text = "Your changes are saved. Press Update now to write them to the filter.";
+        WriteSoon();
     }
 
     void ShowTiers()
@@ -688,7 +723,7 @@ sealed class MainForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { overlay.Dispose(); popup.Dispose(); tray.Dispose(); timer.Dispose(); }
+        if (disposing) { overlay.Dispose(); popup.Dispose(); tray.Dispose(); timer.Dispose(); writeSoon.Dispose(); }
         base.Dispose(disposing);
     }
 }
