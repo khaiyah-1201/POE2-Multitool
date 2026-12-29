@@ -11,7 +11,7 @@ public class RegexTests
          "c":{"domain":"area","generation_type":"suffix","name":"of Exposure","text":"-(4-3)% maximum Player Resistances\n25% more Waystones found in Area\n10% more Pack size","spawn_weights":[{"tag":"default","weight":1}]},
          "d":{"domain":"area","generation_type":"prefix","name":"Old","text":"Monsters fire 2 additional Projectiles\n9% more Pack size","spawn_weights":[{"tag":"low_tier_map","weight":0}]},
          "e":{"domain":"tablet","generation_type":"prefix","name":"Strong","text":"Monsters have (10-15)% increased Effectiveness","spawn_weights":[{"tag":"default","weight":1}]},
-         "f":{"domain":"tablet","generation_type":"suffix","name":"Pits","text":"Abyssal Monsters have 5% increased Effectiveness for each closed Pit, up to 20%","spawn_weights":[{"tag":"default","weight":1}]},
+         "f":{"domain":"tablet","generation_type":"suffix","name":"Pits","text":"Abyssal Monsters have 5% increased Effectiveness for each closed Pit, up to 20%","spawn_weights":[{"tag":"tower_augment_abyss","weight":1},{"tag":"default","weight":0}]},
          "g":{"domain":"item","generation_type":"suffix","name":"of Life","text":"+5 to maximum Life","spawn_weights":[]}}
         """;
 
@@ -77,6 +77,30 @@ public class RegexTests
         var s = Book().Build(RegexBook.Tablets, new() { Want = { "Monsters have #% increased Effectiveness" } });
         Assert.True(Finds(s, "Monsters have 12% increased Effectiveness"), s);
         Assert.False(Finds(s, "Abyssal Monsters have 5% increased Effectiveness for each closed Pit, up to 20%"), s);
+    }
+
+    [Fact]
+    public void TabletsAreSplitByContent()
+    {
+        const string own = "Abyssal Monsters have #% increased Effectiveness for each closed Pit, up to #%", general = "Monsters have #% increased Effectiveness";
+        var b = Book();
+        Assert.Equal(new[] { (own, false), (general, true) }, b.Options("Abyss").Select(o => (o.Name, o.IsShared)));
+        Assert.Equal(new[] { general }, b.Options("Irradiated").Select(o => o.Name));
+        Assert.Equal(new[] { general }, b.Options(RegexBook.Tablets).Select(o => o.Name));
+
+        var s = b.Build("Abyss", new() { Want = { general } });
+        const string mods = "\nMonsters have 12% increased Effectiveness";
+        Assert.True(Finds(s, "Abyss Tablet\nAdds Abysses to a Map" + mods), s);
+        Assert.False(Finds(s, "Ritual Tablet\nAdds Ritual Altars to a Map" + mods), s);
+        Assert.False(Finds(s, "Abyss Tablet\nAdds Abysses to a Map"), s);
+        Assert.Equal("\"ritual tablet\"", b.Build("Ritual", new()));
+    }
+
+    [Fact]
+    public void DataFromBeforeTheSplitIsReadAgain()
+    {
+        Assert.False(RegexBook.IsIn("B\tx\ty\nR\tTablets\t+\tPits\tAbyssal Monsters"));
+        Assert.True(RegexBook.IsIn("B\tx\ty\nR\tAbyss\t+\tPits\tAbyssal Monsters"));
     }
 
     [Fact]

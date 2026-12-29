@@ -17,7 +17,8 @@ public sealed class RegexPick
 /// <summary>A line to search for.</summary>
 /// <param name="Pattern">The search text, with # for the number. Null when it is worked out from the lines.</param>
 /// <param name="IsProperty">Every item of the kind has it, so only its number says something.</param>
-public sealed record RegexOption(string Name, string? Pattern, bool IsProperty, IReadOnlyList<string> Lines)
+/// <param name="IsShared">Not only this kind of tablet can have it.</param>
+public sealed record RegexOption(string Name, string? Pattern, bool IsProperty, IReadOnlyList<string> Lines, bool IsShared = false)
 {
     public bool HasNumber => Pattern?.Contains('#') == true;
 }
@@ -29,6 +30,17 @@ public sealed class RegexBook
     public const int MaxLength = 250;
     public const string Waystones = "Waystones", Tablets = "Tablets", Gear = "Gear";
     public static readonly string[] Kinds = { Waystones, Tablets, Gear };
+
+    // The tag in the game's data of the mods only this tablet can have, and what the tablet itself does.
+    static readonly Dictionary<string, (string Tag, string Adds)> Contents = new()
+    {
+        ["Abyss"] = ("tower_augment_abyss", "adds abysses to a map"), ["Breach"] = ("tower_augment_breach", "adds an otherworldy breach to a map"),
+        ["Delirium"] = ("tower_augment_delirium", "adds a mirror of delirium to a map"), ["Expedition"] = ("tower_augment_expedition", "adds a kalguuran expedition to a map"),
+        ["Irradiated"] = ("tower_augment_generic", "adds irradiated to a map"), ["Overseer"] = ("tower_augment_map_boss", "empowers the map boss of a map"),
+        ["Ritual"] = ("tower_augment_ritual", "adds ritual altars to a map"), ["Temple"] = ("tower_augment_incursion", "adds vaal beacons to a map")
+    };
+    /// <summary>The tablets by content. Each is a kind of its own, with its own mods and those any tablet can have.</summary>
+    public static readonly string[] TabletKinds = Contents.Keys.ToArray();
 
     // Pieces this long are unlikely to be in an item's random name. Shorter ones are used only when space runs out.
     const int Safe = 6, Shortest = 3;
@@ -68,8 +80,7 @@ public sealed class RegexBook
         },
         [Tablets] = new[]
         {
-            "item class: tablet", "rarity: normal", "rarity: magic", "rarity: rare", "breach tablet", "expedition tablet", "delirium tablet", "ritual tablet", "abyss tablet",
-            "irradiated tablet", "overseer tablet", "temple tablet", "precursor tablet", "item level: #", "corrupted", "unidentified", "# uses remaining", "adds a mirror of delirium to a map",
+            "item class: tablet", "rarity: normal", "rarity: magic", "rarity: rare", "precursor tablet", "item level: #", "corrupted", "unidentified", "# uses remaining",
             "can be used in a personal map device to add modifiers to a map."
         }
     };
@@ -90,7 +101,7 @@ public sealed class RegexBook
     {
         foreach (var m in mods.EnumerateObject().Select(p => p.Value))
         {
-            var kind = Text(m, "domain") switch { "area" => Waystones, "tablet" => Tablets, _ => null };
+            var kind = Text(m, "domain") switch { "area" => Waystones, "tablet" => Content(m), _ => null };
             if (kind is null || Text(m, "generation_type") is not ("prefix" or "suffix")) continue;
             var lines = Rolled.Replace(Link.Replace(Text(m, "text"), "$1"), "#").Split('\n').Select(l => l.Trim()).Where(l => l != "" && !Reward.IsMatch(l)).ToList();
             if (lines.Count == 0) continue;
@@ -99,13 +110,26 @@ public sealed class RegexBook
         }
     }
 
+    /// <summary>The tablet a mod is for, by the tags in the game's data. Tablets when any can have it.</summary>
+    static string Content(JsonElement mod)
+    {
+        var tags = mod.GetProperty("spawn_weights").EnumerateArray().Select(w => Text(w, "tag")).ToList();
+        return Contents.FirstOrDefault(c => tags.Contains(c.Value.Tag)).Key ?? Tablets;
+    }
+
     static string Text(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
 
-    /// <summary>Whether the data has these mods. A copy downloaded by an older version does not.</summary>
-    public static bool IsIn(string data) => data.StartsWith("R\t") || data.Contains("\nR\t");
+    /// <summary>Whether the data has these mods, sorted by tablet. A copy downloaded by an older version does not.</summary>
+    public static bool IsIn(string data) => TabletKinds.Any(k => data.Contains($"\nR\t{k}\t"));
 
     public RegexBook(string data = "")
     {
+        foreach (var (kind, content) in Contents)
+        {
+            options[kind] = new();
+            written[kind] = new() { $"{kind.ToLowerInvariant()} tablet", content.Adds };
+            written[Tablets].AddRange(written[kind]);
+        }
         var mods = data.Split('\n').Select(l => l.Split('\t')).Where(f => f[0] == "R" && f.Length == 5 && written.ContainsKey(f[1])).ToList();
         foreach (var kind in mods.GroupBy(f => f[1]))
         {
@@ -118,12 +142,20 @@ public sealed class RegexBook
                 if (same.Any(f => f[2] == "+")) options[kind.Key].Add(new(same.Key.Replace(" / ", ", "), null, false, lines));
             }
         }
-        foreach (var k in written.Keys.ToList()) written[k] = written[k].Distinct().ToList();
-        foreach (var kind in new[] { Waystones, Tablets })
+        foreach (var kind in TabletKinds.Append(Waystones).Append(Tablets))
             options[kind] = options[kind].Where(o => o.IsProperty).Concat(options[kind].Where(o => !o.IsProperty).OrderBy(o => o.Name.TrimStart('+', '-', '#', '%', ' '), StringComparer.OrdinalIgnoreCase)).ToList();
+        // A search for one tablet leaves out the others, so only a search for any tablet has to mind the text of them all.
+        var (shared, any) = (options[Tablets].Select(o => o with { IsShared = true }).ToList(), written[Tablets].ToList());
+        foreach (var kind in TabletKinds)
+        {
+            written[Tablets].AddRange(written[kind]);
+            written[kind].AddRange(any);
+            options[kind].AddRange(shared);
+        }
+        foreach (var k in written.Keys.ToList()) written[k] = written[k].Distinct().ToList();
     }
 
-    /// <summary>The text for the search box. Empty when nothing is ticked.</summary>
+    /// <summary>The text for the search box. With nothing ticked it is empty, or finds all tablets of the chosen content.</summary>
     public string Build(string kind, RegexPick pick)
     {
         var text = "";
@@ -136,6 +168,7 @@ public sealed class RegexBook
     string Build(string kind, RegexPick pick, int length)
     {
         var groups = new List<string>();
+        if (Contents.ContainsKey(kind)) groups.Add($"{kind.ToLowerInvariant()} tablet");
         List<string> want = new(), avoid = new();
         foreach (var o in options[kind])
         {

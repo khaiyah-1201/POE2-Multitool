@@ -90,7 +90,7 @@ Turn on **Check items I copy**, point at an item in the game and press Ctrl+C. A
 
 ## Regex
 
-Makes text for the search box of your stash or a vendor, so that matching items light up. Tick the mods you want or want to avoid on waystones, tablets or gear, set numbers such as the waystone tier, press **Copy** and paste it in the game. The game takes 250 characters at most, and the page shortens the text to fit where it can.
+Makes text for the search box of your stash or a vendor, so that matching items light up. Tick the mods you want or want to avoid on waystones, tablets or gear, set numbers such as the waystone tier, press **Copy** and paste it in the game. Tablets are split by content, such as Breach or Ritual, and a search made there finds only those tablets. The game takes 250 characters at most, and the page shortens the text to fit where it can.
 
 ## Ritual overlay
 

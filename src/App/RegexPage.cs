@@ -14,7 +14,8 @@ sealed class RegexPage : Panel
     readonly Toggle all = new() { Text = "Needs every wanted mod", Anchor = AnchorStyles.Left }, corrupted = new() { Text = "Leave out corrupted", Anchor = AnchorStyles.Left };
     readonly DarkGrid grid = new() { Dock = DockStyle.Fill, AccessibleName = "Mods" };
     RegexBook book = new();
-    string kind = RegexBook.Waystones, problem = "";
+    readonly FlowLayoutPanel contents = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, Theme.Px(2), 0, Theme.Px(8)), Visible = false };
+    string kind = RegexBook.Waystones, tablet = RegexBook.Tablets, problem = "";
     bool filling, loading;
 
     RegexPick Pick => settings.Regex.TryGetValue(kind, out var p) ? p : settings.Regex[kind] = new();
@@ -45,8 +46,14 @@ sealed class RegexPage : Panel
         foreach (var k in RegexBook.Kinds)
         {
             var tab = new Choice { Text = k, Checked = k == kind, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, Theme.Px(2), 0) };
-            tab.CheckedChanged += (_, _) => { if (tab.Checked) { grid.EndEdit(); kind = k; Fill(); } };
+            tab.CheckedChanged += (_, _) => { if (tab.Checked) Choose(k == RegexBook.Tablets ? tablet : k); };
             top.Controls.Add(tab);
+        }
+        foreach (var k in RegexBook.TabletKinds.Prepend(RegexBook.Tablets))
+        {
+            var tab = new Choice { Text = k == RegexBook.Tablets ? "Any tablet" : k, Checked = k == tablet, Margin = new Padding(0, 0, Theme.Px(2), 0) };
+            tab.CheckedChanged += (_, _) => { if (tab.Checked) Choose(tablet = k); };
+            contents.Controls.Add(tab);
         }
         var note = new Label { Dock = DockStyle.Top, AutoSize = true, ForeColor = Theme.Dim, Font = Theme.Small, Padding = new Padding(Theme.Px(2), Theme.Px(4), 0, Theme.Px(10)),
             Text = "Choose what to look for, press Copy, then paste it with Ctrl+V into the search box of your stash or a vendor. Matching items light up." };
@@ -62,6 +69,7 @@ sealed class RegexPage : Panel
         Controls.Add(grid);
         Controls.Add(bar);
         Controls.Add(box);
+        Controls.Add(contents);
         Controls.Add(note);
         Controls.Add(top);
 
@@ -84,6 +92,15 @@ sealed class RegexPage : Panel
         grid.CellBeginEdit += (_, e) => e.Cancel = grid.Rows[e.RowIndex].Tag is not RegexOption { HasNumber: true };
         grid.CellEndEdit += (_, e) => Typed(e.RowIndex);
         VisibleChanged += (_, _) => { if (Visible) _ = Open(); };
+        Fill();
+    }
+
+    void Choose(string to)
+    {
+        // First, because it still belongs to the kind that was open.
+        grid.EndEdit();
+        kind = to;
+        contents.Visible = kind == tablet;
         Fill();
     }
 
@@ -115,8 +132,12 @@ sealed class RegexPage : Panel
         corrupted.Checked = Pick.HideCorrupted;
         grid.Rows.Clear();
         grid.Columns[Least].Visible = book.Options(kind).Any(o => o.HasNumber);
+        var shared = false;
         foreach (var o in book.Options(kind))
         {
+            if (o.IsShared && !shared && grid.Rows.Count > 0)
+                Colour(grid.Rows[grid.Rows.Add("Any tablet can have these")].Cells["Mod"], Theme.Accent);
+            shared = o.IsShared;
             var row = grid.Rows[grid.Rows.Add(o.Name)];
             row.Tag = o;
             row.Cells["Mod"].ToolTipText = o.Name;
