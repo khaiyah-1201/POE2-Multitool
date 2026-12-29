@@ -18,7 +18,7 @@ result to your POE2 folder as `MarketFilter.filter`. Everything it has no price 
 4. After later updates press the reload button there. The game does not reload filters by itself,
    and tools are not allowed to press it for you.
 
-The sidebar has four pages: **Filter**, **Ritual overlay**, **Crafting** and **Prices**. The price list is split into categories,
+The sidebar has five pages: **Filter**, **Ritual overlay**, **Crafting**, **Regex** and **Prices**. The price list is split into categories,
 and the search box looks in the open one.
 **Value** is in Divine Orbs, in Chaos Orbs below 1 Divine, and in Exalted Orbs below 1 Chaos (the other way round while Exalted is worth more). The column beside it is all in Exalted or
 all in Chaos Orbs, which the list beside the search box chooses.
@@ -87,6 +87,10 @@ in `settings.json`. It needs a filter made by NeverSink or FilterBlade.
 ## Crafting
 
 Turn on **Check items I copy**, point at an item in the game and press Ctrl+C. A popup says finished, craft, maybe or skip, why, and what to use next: an orb, essence, alloy or bone (desecration), and the omen that makes that step safer or more likely to fit. It judges how well the mods work together for that kind of gear, such as three added damages on gloves or movement speed with life and resistances on boots, and also goes by open slots, item level and how your filter ranks the base. Each suggestion shows its poe.ninja price. On energy shield gear every prefix should add energy shield, so life doesn't count there. Which mods belong together is a list in `GearPlans.cs`, set by hand from the items in TFT's mirror shop (December 2026). It had no boots, helmets, belts, shields or foci, so those sets follow what public guides for patch 1.0 agree on, such as [RankedBoost](https://rankedboost.com/path-of-exile-2/crafting/) and [Maxroll](https://maxroll.gg/poe2/category/build-guides). The app never contacts those sites. It can't know the odds of each mod, what the result would sell for, or what your build needs. It reads the clipboard once per copy and sends nothing anywhere.
+
+## Regex
+
+Makes text for the search box of your stash or a vendor, so that matching items light up. Tick the mods you want or want to avoid on waystones, tablets or gear, set numbers such as the waystone tier, press **Copy** and paste it in the game. The game takes 250 characters at most, and the page shortens the text to fit where it can.
 
 ## Ritual overlay
 

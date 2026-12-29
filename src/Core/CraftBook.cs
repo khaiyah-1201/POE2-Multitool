@@ -33,6 +33,7 @@ public sealed class CraftBook
             if (tags.Any(t => t.Can))
                 lines.Add($"M\t{Text(m, "generation_type")} {m.GetProperty("groups")[0].GetString()}\t{m.GetProperty("required_level").GetInt32()}\t{string.Join(',', tags.Select(t => (t.Can ? "+" : "-") + t.Tag))}");
         }
+        lines.AddRange(RegexBook.Compact(mods));
         return string.Join('\n', lines);
     }
 

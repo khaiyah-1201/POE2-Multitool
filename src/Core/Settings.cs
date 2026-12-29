@@ -36,6 +36,8 @@ public sealed class Settings
     public int RitualDelay { get; set; } = 450;
     /// <summary>Judge an item when the game copies it. Off until the user turns it on, because it reads the clipboard.</summary>
     public bool CraftCheck { get; set; }
+    /// <summary>What is ticked on the Regex page, by kind of item.</summary>
+    public Dictionary<string, RegexPick> Regex { get; set; } = new();
     /// <summary>Show prices in Chaos Orbs instead of Exalted Orbs. Display only.</summary>
     public bool ShowChaos { get; set; }
     /// <summary>Below this many listings a price is not trusted enough for the top tier.</summary>
@@ -76,6 +78,8 @@ public sealed class Settings
             s.Rules = (s.Rules ?? new()).Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value);
             foreach (var e in s.Rules.Values) (e.Numbers, e.Add, e.Remove) = (e.Numbers ?? new(), e.Add ?? new(), e.Remove ?? new());
             s.ItemTiers ??= new();
+            s.Regex = (s.Regex ?? new()).Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value);
+            foreach (var p in s.Regex.Values) (p.Want, p.Avoid, p.AtLeast) = (p.Want ?? new(), p.Avoid ?? new(), p.AtLeast ?? new());
             s.OwnRules = (s.OwnRules ?? new()).Where(r => r is not null).DistinctBy(r => r.Id).ToList();
             if (!Coins.Units.Contains(s.RitualDeferIn)) s.RitualDeferIn = Coins.InDivine;
             s.RitualRerollWait = Math.Clamp(s.RitualRerollWait, 0.3, 5);

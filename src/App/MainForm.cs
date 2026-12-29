@@ -117,7 +117,8 @@ sealed class MainForm : Form
         newVersionPlace.Controls.Add(newVersion);
         sidebar.Controls.Add(newVersionPlace);
         sidebar.Controls.Add(update);
-        AddPage("Prices", "\uE8FD", pricesPage, 3);
+        AddPage("Prices", "\uE8FD", pricesPage, 4);
+        AddPage("Regex", "\uE721", new RegexPage(settings, () => new Updater(client).RegexBook()), 3);
         AddPage("Crafting", "\uE90F", craftPage, 2);
         AddPage("Ritual overlay", "\uE890", ritualPage, 1);
         AddPage("Filter", "\uE71C", filterPage, 0).Checked = true;

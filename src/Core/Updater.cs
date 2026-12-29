@@ -89,6 +89,13 @@ public sealed class Updater
         return await Task.Run(() => new CraftBook(data, FilterEditor.Read(filter)), ct);
     }
 
+    /// <summary>The mods the Regex page offers.</summary>
+    public async Task<RegexBook> RegexBook(CancellationToken ct = default)
+    {
+        var data = await Daily("craft-data.txt", client.CraftData, ct, Poe2Multitool.RegexBook.IsIn);
+        return new(data);
+    }
+
     /// <summary>The text of the filter to build on.</summary>
     public async Task<string> BaseFilter(Settings s, IProgress<string>? progress = null, CancellationToken ct = default)
     {
@@ -103,11 +110,14 @@ public sealed class Updater
     }
 
     // These only change with game patches or filter releases, so one download a day is plenty.
-    async Task<string> Daily(string file, Func<CancellationToken, Task<string>> download, CancellationToken ct)
+    async Task<string> Daily(string file, Func<CancellationToken, Task<string>> download, CancellationToken ct, Func<string, bool>? complete = null)
     {
         var path = Path.Combine(stateFolder, file);
         if (File.Exists(path) && DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromDays(1))
-            return await File.ReadAllTextAsync(path, ct);
+        {
+            var had = await File.ReadAllTextAsync(path, ct);
+            if (complete is null || complete(had)) return had;
+        }
         var text = await download(ct);
         Directory.CreateDirectory(stateFolder);
         AtomicFile.Write(path, text);
